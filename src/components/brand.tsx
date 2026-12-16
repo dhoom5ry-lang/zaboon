@@ -1,31 +1,13 @@
-/** الشعار: زبون متوَّج. التاج نفسه هو نقطة حرف الزاي في الشعار اللفظي. */
-export const MARK = (
-  <>
-    <path d="M19.2 14.6l6.5 5.2L32 11l6.3 8.800 6.500-5.200-1.900 11.200H21.100z" />
-    <path d="M22.200 28.300h19.600v1.200a9.800 9.800 0 0 1-19.600 0z" />
-    <path d="M14 53c0-7.400 5.600-11.600 12.400-11.600L32 47l5.600-5.600C44.400 41.400 50 45.600 50 53z" />
-  </>
-);
-export function AppIcon({ size = 36, bg = 'var(--color-primary)', fg = '#fff' }: { size?: number; bg?: string; fg?: string }) {
-  return <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden><rect width="64" height="64" rx="15" fill={bg} /><g fill={fg}>{MARK}</g></svg>;
+/** الشعار الرسمي كما في دليل الهوية. الشكل لا يُعدَّل، والمتغيّر اللون فقط:
+ *  جسم الرمز يأخذ لون النص، والمعيّن يأخذ --logo-dot. */
+export function Symbol({ className, size, dot, style }: { className?: string; size?: number; dot?: string; style?: React.CSSProperties }) {
+  return <svg className={className} width={size} height={size} viewBox="6 2.75 88 88" aria-hidden style={{ ...style, '--logo-dot': dot } as React.CSSProperties}><path d="M66 40V46A30 30 0 0 1 36 76H22" fill="none" stroke="currentColor" strokeWidth="17"/><path d="M66 9L78 21L66 33L54 21Z" fill="var(--logo-dot, var(--color-primary))"/></svg>;
 }
-export function Wordmark({ height = 34, color = 'var(--color-ink)', accent = 'var(--color-primary)', label = 'زَبون' }: { height?: number; color?: string; accent?: string; label?: string }) {
-  return (
-    <svg height={height} viewBox="22 6 204 88" role="img" aria-label={label}>
-      <g fill="none" stroke={color} strokeWidth="13" strokeLinejoin="round">
-        <path d="M216 45v19c0 15-8.500 24-24 26" />
-        <path d="M168 45v13c0 5.500-3 8.500-8.500 8.500H133" />
-        <path d="M139.500 66.500c0 15-9 22-24 23.500" /><circle cx="126" cy="56" r="13.500" />
-        <path d="M83 45v17c0 16-10 26-26 26S31 78 31 62V52" />
-      </g>
-      <g fill={accent}>
-        <path d="M206.500 32.500h19l2-15-6.800 5-4.700-8-4.700 8-6.800-5z" />
-        <rect x="154" y="76" width="13" height="13" rx="2.500" transform="rotate(45 160.500 82.500)" />
-        <rect x="50.500" y="38" width="13" height="13" rx="2.500" transform="rotate(45 57 44.500)" />
-      </g>
-    </svg>
-  );
+export function AppIcon({ size = 36 }: { size?: number }) {
+  return <span className="grid shrink-0 place-items-center bg-primary text-white" style={{ width: size, height: size, borderRadius: size * 0.227, padding: size * 0.106 }}><Symbol dot="#fff" className="size-full" /></span>;
 }
-export function Crown({ className = '', size = 20 }: { className?: string; size?: number }) {
-  return <svg className={className} width={size} height={size * 0.72} viewBox="18 10 28 17" fill="currentColor" aria-hidden><path d="M19.200 14.600l6.500 5.200L32 11l6.300 8.800 6.500-5.200-1.900 11.200H21.100z" /></svg>;
+export function Wordmark({ height = 46, dot, label = 'زَبون ZABOON', className = 'text-ink' }: { height?: number; dot?: string; label?: string; className?: string }) {
+  return <svg height={height} viewBox="0 5 308.50 83.5" role="img" aria-label={label} className={`w-auto ${className}`} style={{ '--logo-dot': dot } as React.CSSProperties}><path transform="translate(3.097 59.180) scale(0.02913)" d="M44 -700H635V-597L244 -128H640V0H31V-103L423 -572H44ZM974 -700H1136L1434 0H1266L1050 -542L833 0H669ZM839 -263H1252V-140H839ZM1830 -700Q1907 -700 1963 -679Q2019 -658 2049.5 -618.5Q2080 -579 2080 -525Q2080 -468 2047.5 -426.5Q2015 -385 1959 -371Q2027 -358 2066 -310.5Q2105 -263 2105 -194Q2105 -134 2072.5 -90.5Q2040 -47 1981 -23.5Q1922 0 1841 0H1508V-700ZM1822 -417Q1866 -417 1892 -438.5Q1918 -460 1918 -498Q1918 -535 1892 -555.5Q1866 -576 1822 -575H1666V-417ZM1822 -125Q1878 -125 1910 -148Q1942 -171 1942 -213Q1942 -252 1910 -275Q1878 -298 1822 -297H1666V-125ZM2546 -710Q2626 -710 2694.5 -683Q2763 -656 2814 -607Q2865 -558 2893.5 -493Q2922 -428 2922 -351Q2922 -275 2893.5 -209Q2865 -143 2814 -93.5Q2763 -44 2694.5 -16.5Q2626 11 2546 11Q2466 11 2397.5 -16.5Q2329 -44 2278 -93.5Q2227 -143 2198.5 -209Q2170 -275 2170 -351Q2170 -428 2198.5 -493.5Q2227 -559 2278 -607.5Q2329 -656 2397.5 -683Q2466 -710 2546 -710ZM2548 -577Q2504 -577 2464.5 -560Q2425 -543 2395.5 -512Q2366 -481 2349 -440Q2332 -399 2332 -351Q2332 -303 2349 -261.5Q2366 -220 2396 -188.5Q2426 -157 2465 -139.5Q2504 -122 2548 -122Q2592 -122 2630.5 -139.5Q2669 -157 2698 -188.5Q2727 -220 2743.5 -261.5Q2760 -303 2760 -351Q2760 -399 2743.5 -440Q2727 -481 2698 -512Q2669 -543 2630.5 -560Q2592 -577 2548 -577ZM3334 -710Q3414 -710 3482.5 -683Q3551 -656 3602 -607Q3653 -558 3681.5 -493Q3710 -428 3710 -351Q3710 -275 3681.5 -209Q3653 -143 3602 -93.5Q3551 -44 3482.5 -16.5Q3414 11 3334 11Q3254 11 3185.5 -16.5Q3117 -44 3066 -93.5Q3015 -143 2986.5 -209Q2958 -275 2958 -351Q2958 -428 2986.5 -493.5Q3015 -559 3066 -607.5Q3117 -656 3185.5 -683Q3254 -710 3334 -710ZM3336 -577Q3292 -577 3252.5 -560Q3213 -543 3183.5 -512Q3154 -481 3137 -440Q3120 -399 3120 -351Q3120 -303 3137 -261.5Q3154 -220 3184 -188.5Q3214 -157 3253 -139.5Q3292 -122 3336 -122Q3380 -122 3418.5 -139.5Q3457 -157 3486 -188.5Q3515 -220 3531.5 -261.5Q3548 -303 3548 -351Q3548 -399 3531.5 -440Q3515 -481 3486 -512Q3457 -543 3418.5 -560Q3380 -577 3336 -577ZM3814 -700H3958L4339 -186L4298 -172V-700H4447V0H4304L3923 -513L3965 -527V0H3814Z" fill="currentColor"/><rect x="141.12" y="34" width="1" height="30" fill="currentColor" opacity=".35"/><path transform="translate(149.071 62.643) scale(0.03876)" d="M407 280Q315 280 246.5 248Q178 216 132 159.5Q86 103 63 28Q40 -47 40 -134Q40 -172 45 -211Q50 -250 59 -287L207 -259Q200 -227 197 -196Q194 -165 194 -134Q194 -58 216.5 -5Q239 48 286.5 75Q334 102 407 102Q480 102 530 75Q580 48 606 -5.5Q632 -59 632 -136V-513H785V-136Q785 -48 760.5 27.5Q736 103 687.5 159.5Q639 216 568.5 248Q498 280 407 280ZM413 -511Q375 -511 350 -536Q325 -561 325 -599Q325 -638 350 -662.5Q375 -687 413 -687Q452 -687 476.5 -662.5Q501 -638 501 -599Q501 -561 476.5 -536Q452 -511 413 -511ZM1343 0V-178H1494V0ZM1494 0V-178Q1503 -178 1508.5 -154Q1514 -130 1514 -90Q1514 -49 1508.5 -24.5Q1503 0 1494 0ZM923 284V106H1101Q1170 106 1197 84.5Q1224 63 1224 21V-484H1377V21Q1377 102 1343 161.5Q1309 221 1247 252.5Q1185 284 1101 284ZM1164 0Q1078 0 1014 -36Q950 -72 915 -132.5Q880 -193 880 -266Q880 -325 902 -374.5Q924 -424 963.5 -460.5Q1003 -497 1055 -518Q1107 -539 1166 -539Q1224 -539 1279 -521.5Q1334 -504 1377 -484L1314 -326Q1230 -374 1166 -374Q1126 -374 1096.5 -358.5Q1067 -343 1050.5 -318Q1034 -293 1034 -265Q1034 -239 1049 -216Q1064 -193 1093.5 -179Q1123 -165 1164 -165H1323V0ZM1645 -513H1798V0H1494V-178H1645ZM1494 0Q1485 0 1479.5 -24.5Q1474 -49 1474 -90Q1474 -130 1479.5 -154Q1485 -178 1494 -178ZM1668 293Q1630 293 1605 268Q1580 243 1580 205Q1580 166 1605 141.5Q1630 117 1668 117Q1707 117 1731.5 141.5Q1756 166 1756 205Q1756 243 1731.5 268Q1707 293 1668 293ZM1917 -921V-997H2217V-921ZM1859 113Q1910 112 1938.5 102Q1967 92 1979 71.5Q1991 51 1991 20V-513H2145V20Q2145 98 2113.5 156Q2082 214 2024.5 246.5Q1967 279 1888 283ZM2068 -629Q2030 -629 2005 -654Q1980 -679 1980 -717Q1980 -756 2005 -780.5Q2030 -805 2068 -805Q2107 -805 2131.5 -780.5Q2156 -756 2156 -717Q2156 -679 2131.5 -654Q2107 -629 2068 -629Z" fill="currentColor"/><g transform="translate(226.00 0)"><path d="M66 40V46A30 30 0 0 1 36 76H22" fill="none" stroke="currentColor" strokeWidth="17"/><path d="M66 9L78 21L66 33L54 21Z" fill="var(--logo-dot, var(--color-primary))"/></g></svg>;
 }
+/** المعيّن: نقطة الزاي، ويُستخدم علامةً صغيرة */
+export function Dot({ className = '', size = 12 }: { className?: string; size?: number }) { return <span className={`inline-block shrink-0 rotate-45 bg-current ${className}`} style={{ width: size, height: size }} aria-hidden />; }

@@ -3,12 +3,12 @@ import { notFound } from 'next/navigation';
 import { BadgeCheck } from 'lucide-react';
 import { db } from '@/lib/db';
 import { env } from '@/lib/env';
-import { getUser, visitorId } from '@/lib/auth';
+import { getUser, visitorId, visitSource } from '@/lib/auth';
 import { explore, favoriteIds, list, storeStats } from '@/lib/catalog';
 import { count, date, num, productsLabel, salesLabel } from '@/lib/format';
 import { getT } from '@/lib/i18n';
 import { FollowButton, ShareButton } from '@/components/client';
-import { MARK } from '@/components/brand';
+import { Symbol } from '@/components/brand';
 import { Empty, Grid, Pager, ProductCard, SectionHead, Stars, StoreLogo } from '@/components/ui';
 
 type P = { params: Promise<{ slug: string }>; searchParams: Promise<{ category?: string; page?: string }> };
@@ -19,13 +19,13 @@ const SOCIAL: Record<string, [string, string]> = { x: ['X', 'https://x.com/'], i
 export default async function StorePage({ params, searchParams }: P) {
   const [s, q, u, { t, locale: l }] = [await get((await params).slug), await searchParams, await getUser(), await getT()];
   if (!s) notFound();
-  if (u?.id !== s.ownerId) await db.storeVisit.createMany({ data: { storeId: s.id, visitor: await visitorId(), day: new Date() }, skipDuplicates: true });
+  if (u?.id !== s.ownerId) await db.storeVisit.createMany({ data: { storeId: s.id, visitor: await visitorId(), day: new Date(), source: await visitSource() }, skipDuplicates: true });
   const [st, fav, best, all, cats, follow] = await Promise.all([storeStats(s.id), favoriteIds(), list({ storeId: s.id, featured: true }, [{ position: 'asc' }, { salesCount: 'desc' }], 4), explore({ store: s.slug, category: q.category, page: q.page }),
     db.category.findMany({ where: { products: { some: { storeId: s.id, status: 'APPROVED' } } }, orderBy: { position: 'asc' } }), u ? db.follow.findUnique({ where: { userId_storeId: { userId: u.id, storeId: s.id } } }) : null]);
   const base = `/store/${s.slug}`;
   return (
     <>
-      <div className="relative h-40 overflow-hidden sm:h-60" style={{ background: s.accent }}>{s.coverFileId ? <img src={`/api/img/${s.coverFileId}?w=1600`} alt="" className="size-full object-cover" /> : <svg viewBox="10 8 44 46" className="absolute -bottom-10 end-[8%] h-[150%] text-white/12" fill="currentColor" aria-hidden>{MARK}</svg>}</div>
+      <div className="relative h-40 overflow-hidden sm:h-60" style={{ background: s.accent }}>{s.coverFileId ? <img src={`/api/img/${s.coverFileId}?w=1600`} alt="" className="size-full object-cover" /> : <Symbol className="absolute -bottom-10 end-[6%] h-[150%] text-white/15" dot="rgb(255 255 255 / .15)" />}</div>
       <div className="wrap">
         <div className="relative -mt-12 flex flex-wrap items-end gap-x-5 gap-y-4"><div className="rounded-[22px] border-4 border-paper"><StoreLogo s={s} size={96} /></div><div className="flex gap-2 sm:order-last sm:ms-auto">{u?.id === s.ownerId ? <Link href="/seller/store" className="btn-line">{t('تعديل المتجر', 'Edit store')}</Link> : <FollowButton id={s.id} on={!!follow} />}<ShareButton title={s.name} url={`${env.appUrl}/store/${encodeURIComponent(s.slug)}`} /></div></div>
         <h1 className="mt-4 flex items-center gap-2 text-2xl sm:text-3xl">{s.name}{s.verifiedAt && <span className="inline-flex items-center gap-1 rounded-lg bg-tint px-2 py-1 font-sans text-[13px] font-medium text-primary"><BadgeCheck size={16} />{t('بائع موثّق', 'Verified')}</span>}</h1>

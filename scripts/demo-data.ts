@@ -1,14 +1,14 @@
 // بيانات عرض لتجربة الواجهة فقط. كل سجل ينتج عنها يحمل isDemo = true ويُحذف بضغطة من لوحة الإدارة.
 export const STORES: [string, string, string, string, boolean, boolean][] = [
-  ['متجر ورقة', 'waraqa', 'أدوات مالية وإدارية مبسّطة لأصحاب المشاريع الصغيرة.', '#1B7F5A', true, true],
+  ['متجر ورقة', 'waraqa', 'أدوات مالية وإدارية مبسّطة لأصحاب المشاريع الصغيرة.', '#2457E6', true, true],
   ['استوديو حرف', 'harf-studio', 'نصمّم خطوطًا عربية للعناوين والهويات، ونختبر كل خط على نصوص حقيقية.', '#172B59', true, true],
-  ['دار المهارة', 'maharah', 'كتب ودورات قصيرة تبدأ من المشكلة وتنتهي بخطوة تطبّقها.', '#C07F1F', true, true],
-  ['بيكسل نجد', 'pixel-najd', 'قوالب اجتماعية وعروض وملفات مفتوحة بروح محلية.', '#C9532D', true, false],
+  ['دار المهارة', 'maharah', 'كتب ودورات قصيرة تبدأ من المشكلة وتنتهي بخطوة تطبّقها.', '#4A76F0', true, true],
+  ['بيكسل نجد', 'pixel-najd', 'قوالب اجتماعية وعروض وملفات مفتوحة بروح محلية.', '#172B59', true, false],
   ['مختبر كود', 'code-lab', 'أنظمة ومكوّنات برمجية موثّقة بالعربية.', '#2457E6', true, false],
-  ['صدى للصوتيات', 'sada-audio', 'مؤثرات ومقطوعات أصلية مسجّلة في استوديو منزلي.', '#10201B', false, false],
-  ['فصل دراسي', 'fasl', 'أوراق عمل وملخصات يعدّها معلمون لزملائهم.', '#5B4FA3', false, false],
+  ['صدى للصوتيات', 'sada-audio', 'مؤثرات ومقطوعات أصلية مسجّلة في استوديو منزلي.', '#24407D', false, false],
+  ['فصل دراسي', 'fasl', 'أوراق عمل وملخصات يعدّها معلمون لزملائهم.', '#4A76F0', false, false],
 ];
-type D = { s: string; c: string; k: string; t: string; e: string; m: string; p: number; o?: number; d?: number; f: string[]; w: string[]; l: string; a: string[]; i: string[]; v?: number; pick?: 1; pop: number; b?: string[] };
+type D = { s: string; c: string; k: string; t: string; e: string; m: string; p: number; o?: number; d?: number; f: string[]; w: string[]; l: string; a: string[]; i: string[]; v?: number; pick?: 1; pop: number; b?: string[]; code?: number };
 export const PRODUCTS: D[] = [
   { s: 'waraqa', c: 'excel', k: 'ink|ميزانية البيت', t: 'ميزانية البيت السنوية', e: 'Yearly home budget', m: 'جدول يتابع الدخل والمصروف والادخار شهرًا بشهر، مع لوحة ملخص تتحدث تلقائيًا.', p: 39, f: ['XLSX'], w: ['Microsoft Excel', 'Google Sheets'], l: 'personal', a: ['students', 'owners'], i: ['12 ورقة شهرية', 'لوحة ملخص سنوية', 'متابعة أهداف الادخار', 'شرح مصوّر PDF'], pop: 22, pick: 1 },
   { s: 'waraqa', c: 'excel', k: 'sage|حاسبة التسعير', t: 'حاسبة تسعير المنتجات والخدمات', e: 'Product pricing calculator', m: 'أدخل تكاليفك وهامشك، وتظهر لك نقطة التعادل والسعر المقترح والعمولات.', p: 49, o: 29, d: 3, f: ['XLSX'], w: ['Microsoft Excel'], l: 'commercial', a: ['owners', 'stores'], i: ['حاسبة تكلفة الوحدة', 'نقطة التعادل', 'مقارنة ثلاثة سيناريوهات'], pop: 17 },
@@ -39,6 +39,7 @@ export const PRODUCTS: D[] = [
   { s: 'code-lab', c: 'code', k: 'clay|نظام حجوزات', t: 'نظام حجز مواعيد مفتوح المصدر', e: 'Appointment booking system', m: 'واجهة حجز ولوحة إدارة وتذكير بالبريد، مبني بـ TypeScript.', p: 249, f: ['ZIP'], w: ['Node.js 20', 'PostgreSQL'], l: 'extended', a: ['developers'], i: ['كود المصدر', 'لوحة إدارة', 'اختبارات آلية', 'دليل نشر'], pop: 7, pick: 1, v: 1 },
   { s: 'code-lab', c: 'code', k: 'ink|مكوّنات عربية', t: 'مكوّنات React تدعم RTL', e: 'RTL-ready React components', m: '45 مكوّنًا: تقويم هجري، حقل جوال، جدول، ونوافذ. بلا مكتبات ثقيلة.', p: 129, f: ['ZIP'], w: ['React 19', 'Tailwind CSS'], l: 'commercial', a: ['developers'], i: ['45 مكوّنًا', 'معرض أمثلة', 'تحديثات مجانية'], pop: 12, v: 1 },
   { s: 'code-lab', c: 'plugins', k: 'sage|شريط الشحن', t: 'إضافة شريط الشحن المجاني', e: 'Free-shipping progress bar', m: 'شريط يخبر العميل كم بقي ليحصل على شحن مجاني. سطر تركيب واحد.', p: 49, f: ['ZIP'], w: ['أي متجر يدعم JavaScript'], l: 'commercial', a: ['stores', 'developers'], i: ['ملف JavaScript', '4 أنماط', 'دليل تركيب'], pop: 9 },
+  { s: 'code-lab', c: 'code', k: 'royal|مفتاح فواتير', t: 'مفتاح تفعيل نظام الفواتير', e: 'Invoicing app licence key', m: 'مفتاح لمدة سنة لجهاز واحد، يصلك فورًا مع خطوات التفعيل.', p: 99, f: ['CODE'], w: ['Windows', 'macOS'], l: 'commercial', a: ['owners', 'stores'], i: ['مفتاح لجهاز واحد', 'سنة كاملة', 'دليل تفعيل'], pop: 11, code: 40 },
   { s: 'code-lab', c: 'ai', k: 'night|أوامر للمسوقين', t: '300 أمر عربي للمسوقين', e: '300 Arabic prompts for marketers', m: 'أوامر مجرّبة للإعلانات والبريد ووصف المنتجات، مقسّمة حسب الهدف.', p: 45, f: ['PDF', 'TXT'], w: ['أي مساعد ذكاء اصطناعي'], l: 'commercial', a: ['marketers', 'stores', 'creators'], i: ['300 أمر', 'أمثلة مخرجات', 'تحديث كل شهرين'], pop: 23 },
   { s: 'code-lab', c: 'ai', k: 'royal|مساعد خدمة العملاء', t: 'قالب مساعد خدمة العملاء', e: 'Customer service assistant template', m: 'تعليمات وسيناريوهات ردود جاهزة تبني عليها مساعد متجرك.', p: 89, o: 69, d: 3, f: ['PDF', 'JSON'], w: ['أي مساعد ذكاء اصطناعي'], l: 'commercial', a: ['stores', 'owners'], i: ['ملف تعليمات', '40 سيناريو', 'دليل ربط'], pop: 11 },
   { s: 'sada-audio', c: 'sfx', k: 'sand|مؤثرات واجهات', t: 'مؤثرات واجهات التطبيقات', e: 'App interface sounds', m: '90 نقرة وتنبيهًا ونجاحًا وخطأ، بمستوى صوت موحّد.', p: 35, f: ['WAV', 'MP3'], w: ['أي محرر صوت'], l: 'commercial', a: ['developers', 'creators'], i: ['90 ملف WAV', 'نسخ MP3'], pop: 8 },

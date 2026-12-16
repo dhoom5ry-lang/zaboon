@@ -115,8 +115,8 @@ export function MobileMenu({ cats, user, sell }: { cats: NavCat[]; user: string 
 }
 export function BottomNav({ user }: { user: boolean }) {
   const { t } = useT(); const p = usePathname();
-  const items = [['/', House, t('الرئيسية', 'Home')], ['/explore', Compass, t('استكشف', 'Explore')], ['/account/library', LibraryBig, t('مكتبتي', 'Library')], ['/account/favorites', Heart, t('المفضلة', 'Saved')], [user ? '/account' : '/login', User, t('حسابي', 'Account')]] as const;
-  return <nav aria-label={t('التنقل السفلي', 'Bottom navigation')} className="no-print fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">{items.map(([h, I, l]) => { const on = h === '/' ? p === '/' : h === '/account' ? p === '/account' : p.startsWith(h); return <Link key={h} href={h} aria-current={on ? 'page' : undefined} className={`flex min-h-15 flex-col items-center justify-center gap-0.5 text-[12px] ${on ? 'font-semibold text-primary' : 'text-muted'}`}><I size={21} strokeWidth={on ? 2.2 : 1.8} />{l}</Link>; })}</nav>;
+  const items = [['/market', House, t('الرئيسية', 'Home')], ['/explore', Compass, t('استكشف', 'Explore')], ['/account/library', LibraryBig, t('مكتبتي', 'Library')], ['/account/favorites', Heart, t('المفضلة', 'Saved')], [user ? '/account' : '/login', User, t('حسابي', 'Account')]] as const;
+  return <nav aria-label={t('التنقل السفلي', 'Bottom navigation')} className="no-print fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">{items.map(([h, I, l]) => { const on = h === '/market' ? p === '/market' : h === '/account' ? p === '/account' : p.startsWith(h); return <Link key={h} href={h} aria-current={on ? 'page' : undefined} className={`flex min-h-15 flex-col items-center justify-center gap-0.5 text-[12px] ${on ? 'font-semibold text-primary' : 'text-muted'}`}><I size={21} strokeWidth={on ? 2.2 : 1.8} />{l}</Link>; })}</nav>;
 }
 export function SideNav({ items, title }: { items: { href: string; label: string; icon: string; n?: number }[]; title: string }) {
   const p = usePathname(); const root = items[0].href;

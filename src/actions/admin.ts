@@ -142,7 +142,7 @@ export const saveBanner = action(async (fd, t) => {
     if (bid) await db.banner.update({ where: { id: bid }, data }); else await db.banner.create({ data });
   }
   await audit(me, `banner.${op || (bid ? 'update' : 'create')}`, bid);
-  revalidatePath('/'); revalidatePath('/admin/home');
+  revalidatePath('/market'); revalidatePath('/admin/home');
   return { ok: t('حُفظ البانر', 'Banner saved') };
 });
 
@@ -166,7 +166,7 @@ export const saveSection = action(async (fd, t) => {
     if (sid) await db.homeSection.update({ where: { id: sid }, data }); else await db.homeSection.create({ data: { ...data, position: await db.homeSection.count() } });
   }
   await audit(me, `section.${op || 'save'}`, sid);
-  revalidatePath('/'); revalidatePath('/admin/home');
+  revalidatePath('/market'); revalidatePath('/admin/home');
   return { ok: t('حُدّثت الصفحة الرئيسية', 'Homepage updated') };
 });
 export const saveCollection = action(async (fd, t) => {

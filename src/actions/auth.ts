@@ -40,7 +40,8 @@ export const register = action(async (fd) => {
   const token = randomToken();
   await db.authToken.create({ data: { userId: u.id, purpose: 'VERIFY', tokenHash: sha256(token), expiresAt: new Date(Date.now() + 3 * 864e5) } });
   await sendEmail(mail, 'أكّد بريدك في زَبون', `أهلًا ${name}، أكّد بريدك لتصلك تحديثات طلباتك.`, { href: `/verify?token=${token}`, label: 'تأكيد البريد' });
-  redirect(safePath(fd.get('next'), '/'));
+  const store = text(fd, 'store', { max: 50, ar: 'اسم المتجر', en: 'Store name' });
+  redirect(store ? `/seller/apply?store=${encodeURIComponent(store)}` : safePath(fd.get('next'), '/market'));
 });
 
 export const login = action(async (fd) => {
@@ -52,7 +53,9 @@ export const login = action(async (fd) => {
   if (u!.status !== 'ACTIVE') fail('هذا الحساب موقوف. تواصل مع الدعم.', 'This account is disabled. Contact support.');
   await db.rateLimit.deleteMany({ where: { key: `login:${mail}` } });
   await createSession(u!.id); await mergeCart(u!.id);
-  redirect(safePath(fd.get('next'), u!.role === 'USER' ? '/' : '/admin'));
+  const store = text(fd, 'store', { max: 50, ar: 'اسم المتجر', en: 'Store name' });
+  if (store) redirect(`/seller/apply?store=${encodeURIComponent(store)}`);
+  redirect(safePath(fd.get('next'), u!.role === 'USER' ? '/market' : '/admin'));
 });
 export async function logout() { await destroySession(); redirect('/'); }
 

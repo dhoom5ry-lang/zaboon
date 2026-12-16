@@ -26,13 +26,13 @@ with sync_playwright() as pw:
     def page():
         p=b.new_context(base_url=BASE,accept_downloads=True).new_page(); p.set_default_timeout(15000); return p
     def go(p,x): p.locator('main').get_by_role('button',name=x,exact=True).first.click()
-    s=page(); s.goto('/login'); s.fill('main input[name=email]','seller1@demo.zaboon.test'); s.fill('main input[name=password]',os.environ['ADMIN_PASSWORD']); go(s,'تسجيل الدخول'); s.wait_for_url(BASE+'/')
+    s=page(); s.goto('/login'); s.fill('main input[name=email]','seller1@demo.zaboon.test'); s.fill('main input[name=password]',os.environ['ADMIN_PASSWORD']); go(s,'تسجيل الدخول'); s.wait_for_url(BASE+'/market')
     pid=sql("select p.id from \"Product\" p join \"Store\" s on s.id=p.\"storeId\" where s.slug='waraqa' and p.price=3900"); s.goto(f'/seller/products/{pid}')
     with zipfile.ZipFile('/tmp/s3.zip','w') as z: z.writestr('a.bin',os.urandom(12*1024*1024))
     s.locator('input[type=file]').nth(1).set_input_files('/tmp/s3.zip'); s.locator('li').filter(has_text='s3.zip').first.wait_for(timeout=60000)
     f=sql("select id||'|'||driver||'|'||status from \"StoredFile\" where name='s3.zip' order by \"createdAt\" desc limit 1").split('|'); check('S3: رفع متعدد الأجزاء واكتمل',f[1:]==['s3','READY'],f); check('S3: لا بيانات في القاعدة',sql(f"select count(*) from \"FilePart\" where \"fileId\"='{f[0]}' and data is not null")=='0')
     sql(f"update \"ProductFile\" set approved=true where \"fileId\"='{f[0]}'")
-    u=page(); u.goto('/register'); u.fill('input[name=name]','مشتري ميسر'); u.fill('main input[name=email]',f'm{T}@t.test'); u.fill('input[name=password]','Test-pass-2026'); u.check('input[name=terms]'); go(u,'إنشاء الحساب'); u.wait_for_url(BASE+'/')
+    u=page(); u.goto('/register'); u.fill('input[name=name]','مشتري ميسر'); u.fill('main input[name=email]',f'm{T}@t.test'); u.fill('input[name=password]','Test-pass-2026'); u.check('input[name=terms]'); go(u,'إنشاء الحساب'); u.wait_for_url(BASE+'/market')
     slug=sql(f"select slug from \"Product\" where id='{pid}'"); u.goto(f'/product/{slug}'); u.locator('aside').get_by_role('button',name='شراء الآن').click(); u.wait_for_url('**/cart'); u.check('input[name=consent]'); go(u,'ادفع 39 ر.س'); u.get_by_role('alert').filter(has_text='منتج تجريبي').wait_for(); check('منتج العرض لا يُباع بأموال حقيقية',not inv); sql(f"update \"Product\" set \"isDemo\"=false where id='{pid}'; update \"Store\" set \"isDemo\"=false where slug='waraqa'; update \"User\" set \"isDemo\"=false where email='seller1@demo.zaboon.test'"); go(u,'ادفع 39 ر.س'); u.wait_for_url('http://localhost:9100/pay/**'); i=u.url.split('/')[-1]
     check('ميسر: المبلغ بالهللة والمفتاح بـ Basic',inv[i]['amount']==3900 and inv[i]['currency']=='SAR' and auth[0]=='Basic '+base64.b64encode(b'sk_test_stub:').decode())
     uid=sql(f"select id from \"User\" where email='m{T}@t.test'"); E=f"select count(*) from \"Entitlement\" where \"userId\"='{uid}'"
@@ -48,5 +48,5 @@ with sync_playwright() as pw:
     a.goto(f"/admin/orders?q=m{T}@t.test"); a.locator('main li details summary').first.click(); a.get_by_text('استرداد',exact=True).click(); a.locator('input[name=reason]').first.fill('اختبار استرداد'); a.get_by_role('button',name='تنفيذ').click(); a.get_by_text('اكتمل الاسترداد').first.wait_for(); check('ميسر: الاسترداد وصل للمزود',refunds==[('pay-1',3900)],refunds)
     rp=sql("select count(*) from \"User\" where not \"isDemo\""); a.goto('/admin/settings'); a.fill('input[name=confirm]','حذف'); a.get_by_role('button',name='حذف نهائي').click(); a.wait_for_url('**/admin?purged=1')
     check('حذف بيانات العرض',sql("select (select count(*) from \"Product\" where \"isDemo\")+(select count(*) from \"Store\" where \"isDemo\")+(select count(*) from \"User\" where \"isDemo\")+(select count(*) from \"Order\" where \"isDemo\")")=='0',''); check('طلب المال الحقيقي ومنتجه باقيان بعد الحذف',sql(f"select count(*) from \"OrderItem\" i join \"Order\" o on o.id=i.\"orderId\" where o.\"userId\"='{uid}'")=='1'); check('الحسابات الحقيقية باقية',sql("select count(*) from \"User\"")==rp)
-    a.goto('/'); check('الرئيسية تعمل فارغة',a.get_by_text('تسوّق حسب التصنيف').count()==1 and a.get_by_text('نسخة عرض').count()==0); b.close()
+    a.goto('/market'); check('السوق يعمل فارغًا',a.get_by_text('تسوّق حسب التصنيف').count()==1 and a.get_by_text('نسخة عرض').count()==0); a.goto('/'); check('الهبوط يعمل دون متجر فيه 3 منتجات',a.locator('#hn').is_visible()); b.close()
 sys.exit(bool(bad))

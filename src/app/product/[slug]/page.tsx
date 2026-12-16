@@ -3,7 +3,9 @@ import { notFound } from 'next/navigation';
 import { BadgeCheck, CalendarClock, Check, Download, FileText, Flag, HardDrive, Infinity as Inf, Layers, RefreshCw, ScrollText } from 'lucide-react';
 import { db } from '@/lib/db';
 import { env } from '@/lib/env';
-import { getUser, visitorId } from '@/lib/auth';
+import { stockOf } from '@/lib/codes';
+import { repeatable } from '@/lib/orders';
+import { getUser, visitorId, visitSource } from '@/lib/auth';
 import { favoriteIds, list, similar, storeStats, cardInclude } from '@/lib/catalog';
 import { bytes, count, currentPrice, date, num, sar, salesLabel } from '@/lib/format';
 import { getT } from '@/lib/i18n';
@@ -31,7 +33,7 @@ export default async function Product({ params }: P) {
   if (live && u?.id !== p.store.ownerId) {
     const visitor = await visitorId(), day = new Date();
     const r = await db.productView.createMany({ data: { productId: p.id, visitor, userId: u?.id, day }, skipDuplicates: true });
-    if (r.count) await Promise.all([db.product.update({ where: { id: p.id }, data: { viewsCount: { increment: 1 } } }), db.storeVisit.createMany({ data: { storeId: p.storeId, visitor, day }, skipDuplicates: true })]);
+    if (r.count) await Promise.all([db.product.update({ where: { id: p.id }, data: { viewsCount: { increment: 1 } } }), db.storeVisit.createMany({ data: { storeId: p.storeId, visitor, day, source: await visitSource() }, skipDuplicates: true })]);
   }
   const [fav, st, reviews, owned, low, more, like] = await Promise.all([
     favoriteIds(), storeStats(p.storeId), db.review.findMany({ where: { productId: p.id, hidden: false }, orderBy: { createdAt: 'desc' }, take: 30, include: { user: { select: { name: true } } } }),
@@ -39,20 +41,22 @@ export default async function Product({ params }: P) {
     db.priceHistory.findFirst({ where: { productId: p.id, createdAt: { gte: new Date(Date.now() - 30 * 864e5), lt: p.saleStartsAt ?? undefined } }, orderBy: { price: 'asc' } }),
     list({ storeId: p.storeId, id: { not: p.id } }, { salesCount: 'desc' }, 4), similar(p, 4),
   ]);
-  const c = currentPrice(p), files = p.files.map((f) => f.file), size = files.reduce((a, f) => a + Number(f.size), 0), lic = LICENSES[p.license] ?? LICENSES.personal;
+  const stock = p.delivery === 'CODE' ? await stockOf(p.id) : null, c = currentPrice(p), files = p.files.map((f) => f.file), size = files.reduce((a, f) => a + Number(f.size), 0), lic = LICENSES[p.license] ?? LICENSES.personal;
   const dist = [5, 4, 3, 2, 1].map((n) => [n, reviews.filter((r) => r.rating === n).length]);
   const facts = ([
-    [FileText, t('نوع الملفات', 'File types'), p.fileTypes.join('، ')], ...(files.length ? [[Layers, t('عدد الملفات', 'Files'), num(files.length)], [HardDrive, t('الحجم', 'Size'), bytes(size, l)]] : []),
-    [Download, t('مرات التحميل', 'Downloads'), p.downloadLimit ? num(p.downloadLimit) : t('غير محدودة', 'Unlimited')], [RefreshCw, t('التحديثات', 'Updates'), p.includeUpdates ? t('يشمل النسخ الجديدة', 'New versions included') : t('نسخة الشراء فقط', 'Purchased version only')],
+    ...(p.delivery === 'CODE' ? [[FileText, t('التسليم', 'Delivery'), t('كود فوري في مكتبتك', 'Instant code in your library')], [Layers, t('المتوفر', 'In stock'), stock ? num(stock) : t('نفد', 'None')]] : [[FileText, t('نوع الملفات', 'File types'), p.fileTypes.join('، ')]]), ...(files.length ? [[Layers, t('عدد الملفات', 'Files'), num(files.length)], [HardDrive, t('الحجم', 'Size'), bytes(size, l)]] : []),
+    ...(p.delivery === 'CODE' ? [] : [[Download, t('مرات التحميل', 'Downloads'), p.downloadLimit ? num(p.downloadLimit) : t('غير محدودة', 'Unlimited')], [RefreshCw, t('التحديثات', 'Updates'), p.includeUpdates ? t('يشمل النسخ الجديدة', 'New versions included') : t('نسخة الشراء فقط', 'Purchased version only')]]),
     [CalendarClock, t('آخر تحديث', 'Last updated'), `${date(p.updates[0]?.createdAt ?? p.publishedAt ?? p.createdAt, l)} · ${t('الإصدار', 'v')} ${p.version}`],
   ] as [typeof Inf, string, string][]).filter((f) => f[2]);
-  const ld = live && { '@context': 'https://schema.org', '@type': 'Product', name: p.title, description: p.summary, brand: p.store.name, offers: { '@type': 'Offer', price: (c.price / 100).toFixed(2), priceCurrency: 'SAR', availability: 'https://schema.org/InStock', url: `${env.appUrl}/product/${p.slug}` }, ...(p.ratingCount && !p.isDemo ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: p.ratingAvg.toFixed(1), reviewCount: p.ratingCount } } : {}) };
-  const buy = owned ? <Link href="/account/library" className="btn-primary w-full"><Download size={18} />{t('في مكتبتك، حمّله الآن', 'In your library. Download')}</Link> : <><BuyButton id={p.id} label={c.price ? t('شراء الآن', 'Buy now') : t('احصل عليه مجانًا', 'Get it free')} /><CartButton id={p.id} full /></>;
+  const ld = live && { '@context': 'https://schema.org', '@type': 'Product', name: p.title, description: p.summary, brand: p.store.name, offers: { '@type': 'Offer', price: (c.price / 100).toFixed(2), priceCurrency: 'SAR', availability: `https://schema.org/${stock === 0 ? 'OutOfStock' : 'InStock'}`, url: `${env.appUrl}/product/${p.slug}` }, ...(p.ratingCount && !p.isDemo ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: p.ratingAvg.toFixed(1), reviewCount: p.ratingCount } } : {}) };
+  const again = repeatable(p);
+  const sold = <button type="button" className="btn-line w-full" disabled>{t('نفد المخزون', 'Out of stock')}</button>;
+  const buy = stock === 0 ? sold : owned && !again ? <Link href="/account/library" className="btn-primary w-full"><Download size={18} />{t('في مكتبتك، حمّله الآن', 'In your library. Download')}</Link> : <><BuyButton id={p.id} label={c.price ? t('شراء الآن', 'Buy now') : t('احصل عليه مجانًا', 'Get it free')} /><CartButton id={p.id} full /></>;
   return (
     <div className="wrap pt-6 max-lg:pb-20">
       {ld && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, '\\u003c') }} />}
-      <nav className="mb-4 flex flex-wrap items-center gap-x-2 text-sm text-muted" aria-label={t('المسار', 'Breadcrumb')}><Link href="/" className="hover:text-primary">{t('الرئيسية', 'Home')}</Link>/{p.category.parent && <><Link href={`/explore?category=${p.category.parent.slug}`} className="hover:text-primary">{t(p.category.parent.nameAr, p.category.parent.nameEn)}</Link>/</>}<Link href={`/explore?category=${p.category.slug}`} className="hover:text-primary">{t(p.category.nameAr, p.category.nameEn)}</Link></nav>
-      {!live && <p className="mb-4 rounded-xl bg-[#fdf1dc] px-4 py-3 text-[15px] text-warn">{t('معاينة: هذا المنتج غير منشور ولا يراه الزوار.', 'Preview: this product is not public.')}</p>}
+      <nav className="mb-4 flex flex-wrap items-center gap-x-2 text-sm text-muted" aria-label={t('المسار', 'Breadcrumb')}><Link href="/market" className="hover:text-primary">{t('الرئيسية', 'Home')}</Link>/{p.category.parent && <><Link href={`/explore?category=${p.category.parent.slug}`} className="hover:text-primary">{t(p.category.parent.nameAr, p.category.parent.nameEn)}</Link>/</>}<Link href={`/explore?category=${p.category.slug}`} className="hover:text-primary">{t(p.category.nameAr, p.category.nameEn)}</Link></nav>
+      {!live && <p className="mb-4 rounded-xl bg-[#fff4e0] px-4 py-3 text-[15px] text-warn">{t('معاينة: هذا المنتج غير منشور ولا يراه الزوار.', 'Preview: this product is not public.')}</p>}
       <div className="grid gap-8 lg:grid-cols-[1.45fr_1fr] lg:gap-12">
         <div className="min-w-0">
           <Gallery items={p.images.map((i) => i.fileId)} title={p.title}><Cover kind={p.category.cover} title={p.title} style={p.coverStyle} seed={p.id} /></Gallery>
@@ -69,7 +73,7 @@ export default async function Product({ params }: P) {
           <section className="mt-12" id="reviews">
             <h2 className="text-xl">{t('تقييمات المشترين', 'Buyer reviews')}</h2>
             {p.ratingCount === 0 ? <p className="mt-3 text-[15px] text-muted">{t('لا تقييمات بعد. يظهر هنا رأي كل من اشترى المنتج.', 'No reviews yet. Buyers can review after purchase.')}</p> : <>
-              <div className="mt-4 flex items-center gap-8"><div className="text-center"><b className="num font-display text-5xl font-semibold text-ink">{p.ratingAvg.toFixed(1)}</b><p className="num text-[13px] text-muted">{count(p.ratingCount, l, ['تقييم واحد', 'تقييمان', 'تقييمات', 'تقييمًا'], ['review', 'reviews'])}</p></div><div className="max-w-xs flex-1 space-y-1">{dist.map(([n, k]) => <div key={n} className="num flex items-center gap-2 text-[13px] text-muted">{n}<div className="h-2 flex-1 overflow-hidden rounded-full bg-[#e6ebf5]"><div className="h-full rounded-full bg-[#e5a100]" style={{ width: `${(k / Math.max(1, reviews.length)) * 100}%` }} /></div><span className="w-5">{k}</span></div>)}</div></div>
+              <div className="mt-4 flex items-center gap-8"><div className="text-center"><b className="num font-display text-5xl font-semibold text-ink">{p.ratingAvg.toFixed(1)}</b><p className="num text-[13px] text-muted">{count(p.ratingCount, l, ['تقييم واحد', 'تقييمان', 'تقييمات', 'تقييمًا'], ['review', 'reviews'])}</p></div><div className="max-w-xs flex-1 space-y-1">{dist.map(([n, k]) => <div key={n} className="num flex items-center gap-2 text-[13px] text-muted">{n}<div className="h-2 flex-1 overflow-hidden rounded-full bg-[#e6ebf5]"><div className="h-full rounded-full bg-[#2457E6]" style={{ width: `${(k / Math.max(1, reviews.length)) * 100}%` }} /></div><span className="w-5">{k}</span></div>)}</div></div>
               <ul className="mt-6 divide-y border-t">{reviews.filter((r) => r.body || r.imageIds.length).map((r) => <li key={r.id} className="py-5"><div className="flex flex-wrap items-center gap-x-3 gap-y-1"><b className="text-[15px] font-semibold text-ink">{r.user.name.split(' ')[0]}</b><Tag tone="good"><BadgeCheck size={13} />{t('مشترٍ موثّق', 'Verified buyer')}</Tag><Stars value={r.rating} /><span className="num text-[13px] text-muted">{date(r.createdAt, l)}</span></div><p className="mt-2 text-[15px] whitespace-pre-line" dir="auto">{r.body}</p>{r.imageIds.length > 0 && <div className="mt-3 flex gap-2">{r.imageIds.map((i) => <a key={i} href={`/api/img/${i}?w=1600`} target="_blank"><img src={`/api/img/${i}?w=160`} alt={t('صورة من المشتري', 'Buyer photo')} className="size-20 rounded-xl border object-cover" /></a>)}</div>}{u && u.id !== r.userId && <details className="mt-2"><summary className="inline-flex min-h-9 items-center gap-1.5 text-[13px] text-muted hover:text-bad"><Flag size={14} />{t('إبلاغ', 'Report')}</summary><ActionForm action={reportReview} className="mt-2 flex max-w-md gap-2"><input type="hidden" name="id" value={r.id} /><input name="reason" required className="input" placeholder={t('سبب البلاغ', 'Reason')} aria-label={t('سبب البلاغ', 'Reason')} /><Submit className="btn-line">{t('إرسال', 'Send')}</Submit></ActionForm></details>}</li>)}</ul></>}
           </section>
         </div>
@@ -77,7 +81,7 @@ export default async function Product({ params }: P) {
       </div>
       {more.length > 0 && <section className="mt-16"><SectionHead title={t(`المزيد من ${p.store.name}`, `More from ${p.store.name}`)} href={`/store/${p.store.slug}`} more={t('زيارة المتجر', 'Visit store')} /><Grid>{more.map((x) => <ProductCard key={x.id} p={x} fav={fav.has(x.id)} />)}</Grid></section>}
       {like.length > 0 && <section className="mt-16"><SectionHead title={t('منتجات مشابهة', 'Similar products')} /><Grid>{like.map((x) => <ProductCard key={x.id} p={x} fav={fav.has(x.id)} />)}</Grid></section>}
-      {live && <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 border-t bg-white px-4 py-2.5 lg:hidden"><b className="num shrink-0 font-display text-lg text-ink">{c.price ? sar(c.price, l) : t('مجاني', 'Free')}</b><div className="flex-1">{owned ? <Link href="/account/library" className="btn-primary w-full">{t('افتح في مكتبتك', 'Open in library')}</Link> : <BuyButton id={p.id} label={c.price ? t('شراء الآن', 'Buy now') : t('احصل عليه مجانًا', 'Get it free')} />}</div></div>}
+      {live && <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 border-t bg-white px-4 py-2.5 lg:hidden"><b className="num shrink-0 font-display text-lg text-ink">{c.price ? sar(c.price, l) : t('مجاني', 'Free')}</b><div className="flex-1">{stock === 0 ? sold : owned && !again ? <Link href="/account/library" className="btn-primary w-full">{t('افتح في مكتبتك', 'Open in library')}</Link> : <BuyButton id={p.id} label={c.price ? t('شراء الآن', 'Buy now') : t('احصل عليه مجانًا', 'Get it free')} />}</div></div>}
     </div>
   );
   function Head() {

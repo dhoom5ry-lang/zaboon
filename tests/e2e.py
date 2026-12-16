@@ -27,7 +27,7 @@ with sync_playwright() as pw:
     def login(p, e, w):
         p.goto('/login'); p.fill('main input[name=email]', e); p.fill('main input[name=password]', w); submit(p, 'تسجيل الدخول'); p.wait_for_url(lambda u: '/login' not in u)
     def register(p, name, e):
-        p.goto('/register'); p.fill('input[name=name]', name); p.fill('main input[name=email]', e); p.fill('input[name=password]', 'Test-pass-2026'); p.check('input[name=terms]'); submit(p, 'إنشاء الحساب'); p.wait_for_url(BASE + '/')
+        p.goto('/register'); p.fill('input[name=name]', name); p.fill('main input[name=email]', e); p.fill('input[name=password]', 'Test-pass-2026'); p.check('input[name=terms]'); submit(p, 'إنشاء الحساب'); p.wait_for_url(BASE + '/market')
     sc, s = ctx(); bc, u = ctx(); ac, a = ctx()
     se, be = f's{T}@t.test', f'b{T}@t.test'; title = f'قالب اختبار شامل {T}'
 
@@ -47,7 +47,7 @@ with sync_playwright() as pw:
     login(a, *ADMIN); a.goto('/admin/sellers?tab=PENDING'); a.locator('li.card').filter(has_text=f'سارة {T}').get_by_role('button', name='موافقة').click(); a.get_by_text('نُفّذ القرار').first.wait_for(); check('4 موافقة المدير', sql(f"select status from \"Store\" where slug='sarah-{T}'") == 'APPROVED')
 
     print('5-8 المنتج')
-    s.goto('/seller/products/new'); s.fill('input[name=title]', title); s.select_option('select[name=categoryId]', label='قوالب Excel'); s.fill('input[name=summary]', 'منتج للتحقق من رحلة الشراء كاملة'); s.fill('textarea[name=description]', 'وصف تفصيلي كافٍ لمنتج الاختبار الشامل في المنصة.'); s.fill('input[name=price]', '٥٠'); submit(s, 'حفظ ومتابعة لرفع الملفات'); s.wait_for_url(re.compile(r'/seller/products/c\w+\?new=1'))
+    s.goto('/seller/products/new'); s.fill('input[name=title]', title); s.select_option('select[name=categoryId]', label='قوالب Excel'); s.fill('input[name=summary]', 'منتج للتحقق من رحلة الشراء كاملة'); s.fill('textarea[name=description]', 'وصف تفصيلي كافٍ لمنتج الاختبار الشامل في المنصة.'); s.fill('input[name=price]', '٥٠'); submit(s, 'حفظ ومتابعة'); s.wait_for_url(re.compile(r'/seller/products/c\w+\?new=1'))
     pid = re.search(r'/products/(c\w+)', s.url)[1]; check('5 إضافة منتج (بأرقام عربية للسعر)', sql(f"select price from \"Product\" where id='{pid}'") == '5000')
     submit(s, 'إرسال للمراجعة'); s.get_by_text('ارفع ملفًا رقميًا واحدًا').first.wait_for(); check('لا إرسال بلا ملف', True)
     make('/tmp/e2e.zip', 11 * 1024 * 1024); png('/tmp/e2e.png'); open('/tmp/fake.pdf', 'wb').write(b'MZ' + b'\0' * 500)
@@ -120,11 +120,36 @@ with sync_playwright() as pw:
     check('الرابط القديم بعد الاسترداد', u.request.get(link).status == 403, u.request.get(link).status)
     u.goto('/explore?free=1'); u.locator('article').first.get_by_role('button', name='أضف للسلة').click(); u.get_by_text('أُضيف إلى السلة').first.wait_for(); u.goto('/cart'); u.check('input[name=consent]'); submit(u, 'احصل عليها مجانًا'); u.get_by_text('اكتمل طلبك').first.wait_for(); check('المنتج المجاني بلا بوابة دفع', True)
     u.goto('/explore?min=50&max=100&sort=cheap'); ps = [float(x) for x in re.findall(r'([\d.]+) ر\.س', ' '.join(u.locator('article b.font-display').all_inner_texts()))]; check('فلتر السعر والترتيب', ps and ps == sorted(ps) and ps[0] >= 50 and ps[-1] <= 100, ps)
+    print('الهبوط والأكواد')
+    lc, g = ctx(); g.goto('/?utm_source=instagram'); g.wait_for_timeout(1500); check('صفحة الهبوط أول شاشة والحركة تعمل', g.locator('#hn').is_visible() and g.evaluate("getComputedStyle(document.getElementById('fb')).display") == 'none')
+    check('الهبوط: منتجات وباقات من القاعدة', g.locator('#shop .it').count() == 3 and g.locator('#pl .pr').all_inner_texts()[1].startswith('49') and '10%' in g.locator('#pl').inner_text(), g.locator('#pl').inner_text())
+    g.locator('[data-buy]').nth(1).click(); g.locator('[data-do]').click(); g.get_by_text('وصلك طلبك').wait_for(); check('تجربة الشراء تعمل', g.locator('#bal').inner_text() != '0 ر.س')
+    g.evaluate('scrollTo(0,0)'); g.fill('#hn', f'متجر ريم {T[-5:]}'); g.locator('#hf button').click(); g.wait_for_url('**/register?store=*'); check('«افتحه» ينقل الاسم للتسجيل', g.input_value('input[name=store]') == f'متجر ريم {T[-5:]}')
+    g.fill('input[name=name]', 'ريم'); g.fill('main input[name=email]', f'r{T}@t.test'); g.fill('input[name=password]', 'Test-pass-2026'); g.check('input[name=terms]'); submit(g, 'إنشاء الحساب'); g.wait_for_url('**/seller/apply?store=*'); check('والاسم يصل لطلب المتجر', g.input_value('main input[name=name]') == f'متجر ريم {T[-5:]}')
+    _, z = ctx(); z.goto('/'); z.locator('header [data-open]').click(); z.wait_for_url('**/register'); check('«افتح متجرك» يفتح التسجيل', True)
+    s.goto('/seller/products/new'); ct = f'مفتاح اختبار {T}'; s.fill('input[name=title]', ct); s.select_option('select[name=categoryId]', label='الأكواد والبرمجيات'); s.fill('input[name=summary]', 'مفتاح تفعيل للاختبار الآلي'); s.fill('textarea[name=description]', 'مفتاح تفعيل يصل فورًا بعد الدفع إلى مكتبة المشتري.'); s.fill('input[name=price]', '20'); s.locator('label:has(input[name=delivery][value=CODE])').click(); submit(s, 'حفظ ومتابعة'); s.wait_for_url(re.compile(r'/seller/products/c\w+\?new=1')); cid = re.search(r'/products/(c\w+)', s.url)[1]
+    submit(s, 'إرسال للمراجعة'); s.get_by_text('أضف كودًا واحدًا').first.wait_for(); check('لا إرسال بلا أكواد', True)
+    s.fill('textarea[name=codes]', f'AAA-{T}\nBBB-{T}\nAAA-{T}\n\n'); submit(s, 'إضافة الأكواد'); s.get_by_text('أُضيف 2 كود').first.wait_for(); check('المكرر يُتجاهل والقيم مشفّرة', sql(f"select count(*) from \"ProductCode\" where \"productId\"='{cid}' and \"valueEncrypted\" not like '%AAA%'") == '2')
+    submit(s, 'إرسال للمراجعة'); s.get_by_text('نراجعه الآن').first.wait_for(); a.goto('/admin/products?tab=review'); a.locator('li.card').filter(has_text=ct).get_by_role('button', name='موافقة ونشر').click(); a.get_by_text('تم', exact=True).first.wait_for(); cs = sql(f"select slug from \"Product\" where id='{cid}'")
+    def buycode(p):
+        p.goto(f'/product/{cs}'); p.locator('aside').get_by_role('button', name='شراء الآن').click(); p.wait_for_url('**/cart'); p.check('input[name=consent]'); submit(p, 'ادفع 20 ر.س'); p.wait_for_url('**/sandbox/pay/**')
+    buycode(u); p1 = u.url; buycode(g); p2 = g.url
+    _, w = ctx(); w.goto(f'/product/{cs}'); check('آخر كودين محجوزان: نفد المخزون للثالث', w.get_by_text('نفد المخزون').count() > 0)
+    submit(u, 'محاكاة دفع ناجح'); u.get_by_text('اكتمل طلبك').first.wait_for(); submit(g, 'محاكاة دفع ناجح'); g.get_by_text('اكتمل طلبك').first.wait_for()
+    got = []
+    for p in (u, g):
+        p.goto('/account/library'); check('الكود لا يُرسل قبل طلب إظهاره', f'AAA-{T}' not in p.content() and f'BBB-{T}' not in p.content()); p.get_by_role('button', name='إظهار الكود').first.click(); p.locator('main code').first.wait_for(); got.append(p.locator('main code').first.inner_text())
+    check('كل زبون استلم كودًا مختلفًا', sorted(got) == [f'AAA-{T}', f'BBB-{T}'], got)
+    check('مصدر الزيارة محفوظ مع الطلب', sql(f"select o.source from \"Order\" o join \"User\" x on x.id=o.\"userId\" where x.email='r{T}@t.test'") == 'instagram')
+    s.goto(f'/seller/products/{cid}'); s.fill('textarea[name=codes]', f'CCC-{T}'); submit(s, 'إضافة الأكواد'); s.get_by_text('أُضيف 1 كود').first.wait_for(); buycode(u); check('شراء الكود مرة ثانية مسموح', True)
+    sql(f"delete from \"ProductCode\" where \"productId\"='{cid}' and \"assignedAt\" is null"); submit(u, 'محاكاة دفع ناجح'); u.get_by_text('اكتمل طلبك').first.wait_for(); u.goto('/account/library'); check('دفع والمخزون فارغ: رسالة واضحة', u.get_by_text('كودك في الطريق').count() == 1)
+    s.reload(); s.fill('textarea[name=codes]', f'DDD-{T}'); submit(s, 'إضافة الأكواد'); s.get_by_text('وسُلّم 1').first.wait_for(); u.reload(); check('إضافة كود تسلّم من ينتظر', u.get_by_role('button', name='إظهار الكود').count() == 2)
+    s.goto('/seller'); check('لوحة البائع: مصادر الزبائن', s.get_by_text('من وين جاك الزبون').count() == 1 and s.get_by_text('إنستقرام').count() > 0)
     i = a.request.get('/api/health'); check('فحص الصحة', i.ok)
     h = u.request.get('/').headers; check('ترويسات الأمان', 'nonce-' in h['content-security-policy'] and h['x-frame-options'] == 'DENY')
     check('CSRF: رفض مصدر خارجي', u.request.post('/api/uploads', data='{}', headers={'origin': 'https://evil.test'}).status == 403)
     u.goto("/explore?q=%27%3B+DROP+TABLE+%22User%22%3B--<script>alert(1)</script>"); check('حقن SQL وXSS في البحث', sql('select count(*)>0 from "User"') == 't' and '<script>alert(1)' not in u.content())
-    _, e = ctx(); e.goto('/'); e.get_by_role('button', name='EN').first.click(); e.locator('html[dir=ltr]').wait_for(); check('الإنجليزية LTR', e.get_by_text('Best sellers').count() > 0)
+    _, e = ctx(); e.goto('/market'); e.get_by_role('button', name='EN').first.click(); e.locator('html[dir=ltr]').wait_for(); check('الإنجليزية LTR', e.get_by_text('Best sellers').count() > 0)
     _, x = ctx()
     for _i in range(9):
         x.goto('/login'); x.fill('main input[name=email]', se); x.fill('main input[name=password]', 'wrong-pass'); submit(x, 'تسجيل الدخول'); x.locator('main [role=alert]').wait_for()

@@ -51,7 +51,7 @@ export const PAGES: [string, string, string, string, string][] = [
   ['about', 'عن زَبون', 'About ZABOON', `زَبون سوق عربي للمنتجات الرقمية. يجمع صنّاع القوالب والخطوط والكتب والأكواد بمن يحتاج إليها.
 
 ## ما الذي نؤمن به
-الزبون هو صاحب القرار، ولذلك يحمل شعارنا تاجه. نعرض السعر كاملًا، ونوضّح ما يتضمنه كل منتج وترخيصه قبل الدفع.
+الزبون هو صاحب القرار. نعرض السعر كاملًا، ونوضّح ما يتضمنه كل منتج وترخيصه قبل الدفع.
 
 ## ماذا نفعل
 - نراجع كل متجر وكل منتج قبل نشره.
@@ -59,7 +59,7 @@ export const PAGES: [string, string, string, string, string][] = [
 - نحسب مستحقات البائع من كل عملية بوضوح.`, `ZABOON is an Arabic-first marketplace for digital products. It connects the people who make templates, fonts, books and code with the people who need them.
 
 ## What we believe
-The customer decides, which is why our mark wears the crown. We show the full price, what is included and the licence before you pay.
+The customer decides. We show the full price, what is included and the licence before you pay.
 
 ## What we do
 - We review every store and product before it goes live.
@@ -264,7 +264,7 @@ We may suspend a product or store that breaks these rules and will tell you why.
 وإذا أضاف البائع تفاصيل خاصة فهي المعتمدة.
 
 ## منتجات غير مقبولة
-- حسابات أو اشتراكات مشتركة أو مفاتيح مجهولة المصدر.
+- حسابات أو اشتراكات مشتركة، أو أكواد ومفاتيح مجهولة المصدر أو سبق استخدامها.
 - محتوى مقرصن أو مخالف للأنظمة والآداب العامة.
 - برمجيات ضارة أو أدوات اختراق.
 - حلول واجبات أو اختبارات بقصد الغش.
@@ -292,7 +292,7 @@ Each product says whether new versions are included and shows its update log.`],
 عند الدفع نطلب موافقتك الصريحة على توفير المحتوى فورًا، ونوضّح لك أن حق العدول دون سبب يسقط بعدها. وإن لم تُقدَّم هذه الموافقة فلا يكتمل الطلب.
 
 ## متى نعيد المبلغ
-- الملف تالف أو لا يمكن تحميله ولم يعالج البائع المشكلة.
+- الملف تالف أو لا يمكن تحميله، أو الكود لا يعمل، ولم يعالج البائع المشكلة.
 - المنتج يختلف جوهريًا عن وصفه.
 - سُحب المبلغ مرتين عن الطلب نفسه.
 - المنتج منتهك لحقوق طرف آخر أو مخالف للأنظمة.

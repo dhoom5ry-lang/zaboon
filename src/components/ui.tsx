@@ -15,7 +15,7 @@ export function ProductArt({ p, w = 400, className = '' }: { p: CardProduct; w?:
   return img ? <img src={`/api/img/${img}?w=${w}`} alt={p.title} loading="lazy" className={`size-full object-cover ${className}`} /> : <Cover kind={p.category.cover} title={p.title} style={p.coverStyle} seed={p.id} className={className} />;
 }
 export function Stars({ value, n, size = 15 }: { value: number; n?: number; size?: number }) {
-  return <span className="num inline-flex items-center gap-1 text-[13px] text-text" aria-label={`${value.toFixed(1)} / 5`}><Star size={size} className="fill-[#e5a100] text-[#e5a100]" /><b className="font-semibold">{value.toFixed(1)}</b>{n != null && <span className="text-muted">({num(n)})</span>}</span>;
+  return <span className="num inline-flex items-center gap-1 text-[13px] text-text" aria-label={`${value.toFixed(1)} / 5`}><Star size={size} className="fill-primary text-primary" /><b className="font-semibold">{value.toFixed(1)}</b>{n != null && <span className="text-muted">({num(n)})</span>}</span>;
 }
 export function Price({ p, l, size = 'text-[17px]' }: { p: Parameters<typeof currentPrice>[0]; l: Locale; size?: string }) {
   const c = currentPrice(p);
@@ -26,7 +26,7 @@ export async function ProductCard({ p, fav, rank, className = '' }: { p: CardPro
   const { locale: l } = await getT();
   const c = currentPrice(p), href = `/product/${p.slug}`;
   return (
-    <article className={`group card relative flex flex-col overflow-hidden transition duration-300 hover:-translate-y-0.5 hover:shadow-lift ${className}`}>
+    <article className={`group card relative flex flex-col overflow-hidden transition duration-300 hover:border-primary/50 ${className}`}>
       <div className="relative aspect-[4/3] overflow-hidden bg-tint">
         <div className="size-full transition duration-500 group-hover:scale-[1.035]"><ProductArt p={p} /></div>
         {c.off > 0 && <span className="num badge absolute start-3 top-3 bg-white font-semibold text-bad">{l === 'ar' ? `خصم ${c.off}%` : `${c.off}% off`}</span>}
@@ -71,7 +71,7 @@ export const Panel = ({ title, children, action, className = '' }: { title?: str
 export const PageTitle = ({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) => <div className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><h1 className="text-2xl">{title}</h1>{sub && <p className="mt-1 max-w-[65ch] text-[15px] text-muted">{sub}</p>}</div>{children && <div className="flex flex-wrap gap-2">{children}</div>}</div>;
 export const TableBox = ({ children }: { children: ReactNode }) => <div className="card overflow-x-auto"><table className="tbl">{children}</table></div>;
 
-const TONE: Record<string, string> = { good: 'bg-[#e3f4ec] text-good', bad: 'bg-[#fbe9e7] text-bad', warn: 'bg-[#fdf1dc] text-warn', info: 'bg-tint text-primary', mute: 'bg-[#eef1f7] text-muted' };
+const TONE: Record<string, string> = { good: 'bg-[#e8f8f3] text-good', bad: 'bg-[#fdecec] text-bad', warn: 'bg-[#fff4e0] text-warn', info: 'bg-tint text-primary', mute: 'bg-paper text-muted' };
 const STATUS: Record<string, [string, string, string]> = {
   DRAFT: ['مسودة', 'Draft', 'mute'], PENDING: ['بانتظار المراجعة', 'In review', 'warn'], APPROVED: ['منشور', 'Live', 'good'], REJECTED: ['مرفوض', 'Rejected', 'bad'], PAUSED: ['متوقف مؤقتًا', 'Paused', 'mute'], SUSPENDED: ['موقوف', 'Suspended', 'bad'], DELETED: ['محذوف', 'Deleted', 'mute'],
   O_PENDING: ['بانتظار الدفع', 'Awaiting payment', 'warn'], O_PAID: ['مدفوع', 'Paid', 'good'], O_FAILED: ['فشل الدفع', 'Payment failed', 'bad'], O_CANCELLED: ['ملغي', 'Cancelled', 'mute'], O_PARTIALLY_REFUNDED: ['مسترد جزئيًا', 'Partly refunded', 'info'], O_REFUNDED: ['مسترد', 'Refunded', 'info'],
@@ -79,7 +79,7 @@ const STATUS: Record<string, [string, string, string]> = {
   T_OPEN: ['مفتوحة', 'Open', 'warn'], T_ANSWERED: ['تم الرد', 'Answered', 'good'], T_CLOSED: ['مغلقة', 'Closed', 'mute'],
   S_APPROVED: ['نشط', 'Active', 'good'], S_PENDING: ['طلب جديد', 'New', 'warn'], S_REJECTED: ['مرفوض', 'Rejected', 'bad'], S_SUSPENDED: ['موقوف', 'Suspended', 'bad'],
 };
-export function Status({ s, l }: { s: string; l: Locale }) { const x = STATUS[s] ?? [s, s, 'mute']; return <span className={`badge ${TONE[x[2]]}`}>{l === 'ar' ? x[0] : x[1]}</span>; }
+export function Status({ s, l }: { s: string; l: Locale }) { const x = STATUS[s] ?? [s, s, 'mute']; return <span className={`badge ${TONE[x[2]]}`}><i className={`size-2 rounded-full ${x[2] === 'good' ? 'bg-ok' : 'bg-current'}`} />{l === 'ar' ? x[0] : x[1]}</span>; }
 export const Tag = ({ tone = 'mute', children }: { tone?: string; children: ReactNode }) => <span className={`badge ${TONE[tone]}`}>{children}</span>;
 
 export function StoreLogo({ s, size = 56 }: { s: { name: string; accent: string; logoFileId: string | null }; size?: number }) {

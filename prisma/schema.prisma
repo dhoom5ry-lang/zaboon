@@ -43,6 +43,11 @@ enum ProductKind {
   BUNDLE
 }
 
+enum Delivery {
+  FILE
+  CODE
+}
+
 enum OrderStatus {
   PENDING
   PAID
@@ -222,6 +227,7 @@ model StoreVisit {
   storeId   String
   visitor   String
   day       DateTime @db.Date
+  source    String   @default("direct")
   store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@unique([storeId, visitor, day])
@@ -268,6 +274,7 @@ model Product {
   storeId        String
   categoryId     String
   kind           ProductKind       @default(SINGLE)
+  delivery       Delivery          @default(FILE)
   status         ProductStatus     @default(DRAFT)
   pendingChanges Boolean           @default(false)
   rejectReason   String?
@@ -318,12 +325,35 @@ model Product {
   views          ProductView[]
   reports        ProductReport[]
   collections    CollectionItem[]
+  codes          ProductCode[]
   bundleItems    BundleItem[]      @relation("Bundle")
   inBundles      BundleItem[]      @relation("Member")
 
   @@index([status, publishedAt])
   @@index([storeId, status])
   @@index([categoryId, status])
+}
+
+/// كود رقمي مشفّر. يُحجز عند إنشاء الطلب ويُسلَّم لمشترٍ واحد عند تأكيد الدفع.
+model ProductCode {
+  id              String     @id @default(cuid())
+  productId       String
+  valueEncrypted  String
+  valueHash       String
+  reservedOrderId String?
+  reservedUntil   DateTime?
+  orderItemId     String?    @unique
+  userId          String?
+  assignedAt      DateTime?
+  revealedAt      DateTime?
+  revokedAt       DateTime?
+  createdAt       DateTime   @default(now())
+  product         Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItem       OrderItem? @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+
+  @@unique([productId, valueHash])
+  @@index([productId, orderItemId])
+  @@index([userId])
 }
 
 model BundleItem {
@@ -451,6 +481,7 @@ model Order {
   couponCode     String?
   consentAt      DateTime
   consentText    String
+  source         String             @default("direct")
   isDemo         Boolean            @default(false)
   createdAt      DateTime           @default(now())
   paidAt         DateTime?
@@ -481,6 +512,7 @@ model OrderItem {
   product       Product       @relation(fields: [productId], references: [id])
   store         Store         @relation(fields: [storeId], references: [id])
   entitlements  Entitlement[]
+  codes         ProductCode[]
   ledger        LedgerEntry[]
 
   @@index([storeId])

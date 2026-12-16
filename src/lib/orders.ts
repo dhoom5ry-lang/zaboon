@@ -6,6 +6,7 @@ import { gateway, gateways } from './payments';
 import { currentPrice, sar } from './format';
 import { getSettings } from './settings';
 import { notify, notifyStaff } from './notify';
+import { assignCode, releaseCodes, reserveCode, stockOf } from './codes';
 import { PrismaClientKnownRequestError } from '@/generated/prisma/internal/prismaNamespace';
 import type { Coupon, Prisma, User } from '@/generated/prisma/client';
 
@@ -22,6 +23,9 @@ export async function cartProducts(key: string) {
   });
   return rows.map((r) => r.product);
 }
+class OutOfStock extends Error { constructor(public title: string) { super('out of stock'); } }
+/** الأكواد المدفوعة تُشترى أكثر من مرة، وكل مرة كود جديد */
+export const repeatable = (p: { delivery: string; price: number }) => p.delivery === 'CODE' && p.price > 0;
 type CartProduct = Awaited<ReturnType<typeof cartProducts>>[number];
 
 async function checkCoupon(code: string, userId: string | null, lines: { p: CartProduct; price: number }[]): Promise<{ coupon: Coupon; eligible: Set<string> } | { error: CouponError; min?: number }> {
@@ -70,14 +74,14 @@ const orderNumber = () => {
   return `ZB-${d}-${crypto.randomInt(36 ** 5).toString(36).toUpperCase().padStart(5, '0')}`;
 };
 
-export async function checkout(user: User, key: string, couponCode: string | null, idempotencyKey: string, consentText: string): Promise<{ redirect: string } | { error: string }> {
+export async function checkout(user: User, key: string, couponCode: string | null, idempotencyKey: string, consentText: string, source = 'direct'): Promise<{ redirect: string } | { error: string; title?: string }> {
   const again = await db.order.findUnique({ where: { idempotencyKey }, include: { payments: true } });
   if (again) return again.userId !== user.id ? { error: 'invalid' } : { redirect: again.status === 'PENDING' ? again.payments[0]?.url ?? `/checkout/result/${again.id}` : `/checkout/result/${again.id}` };
 
   const products = await cartProducts(key);
   if (!products.length) return { error: 'empty' };
   if (products.some((p) => p.store.ownerId === user.id)) return { error: 'own' };
-  const owned = await db.entitlement.findFirst({ where: { userId: user.id, revokedAt: null, productId: { in: products.map((p) => p.id) } }, include: { product: true } });
+  const owned = await db.entitlement.findFirst({ where: { userId: user.id, revokedAt: null, productId: { in: products.filter((p) => !repeatable(p)).map((p) => p.id) } }, include: { product: true } });
   if (owned) return { error: 'owned' };
   // لا تُباع منتجات العرض بأموال حقيقية أبدًا
   if (gateway().name !== 'sandbox' && products.some((p) => p.isDemo)) return { error: 'demo' };
@@ -87,17 +91,22 @@ export async function checkout(user: User, key: string, couponCode: string | nul
   const gw = gateway();
   let order;
   try {
-    order = await db.order.create({
+    order = await db.$transaction(async (tx) => {
+      const made = await tx.order.create({
       data: {
         number: orderNumber(), userId: user.id, idempotencyKey, subtotal: q.subtotal, discount: q.discount, total: q.total, vatBps: q.vatBps, vatAmount: q.vatAmount,
-        couponId: q.coupon?.id, couponCode: q.coupon?.code, consentAt: new Date(), consentText, isDemo: gw.name === 'sandbox',
+        couponId: q.coupon?.id, couponCode: q.coupon?.code, consentAt: new Date(), consentText, source, isDemo: gw.name === 'sandbox',
         items: { create: q.lines.map((l) => ({ productId: l.product.id, storeId: l.product.storeId, title: l.product.title, license: l.product.license, price: l.price, discount: l.discount, paid: l.paid, commissionBps: l.commissionBps, commission: l.commission, sellerNet: l.sellerNet })) },
         payments: { create: { provider: q.total === 0 ? 'free' : gw.name, amount: q.total } },
       },
       include: { payments: true },
+      });
+      for (const p of products) if (p.delivery === 'CODE' && !(await reserveCode(tx, p.id, made.id))) throw new OutOfStock(p.title);
+      return made;
     });
   } catch (e) {
-    if (e instanceof PrismaClientKnownRequestError && e.code === 'P2002') return checkout(user, key, couponCode, idempotencyKey, consentText);
+    if (e instanceof OutOfStock) return { error: 'stock', title: e.title };
+    if (e instanceof PrismaClientKnownRequestError && e.code === 'P2002') return checkout(user, key, couponCode, idempotencyKey, consentText, source);
     throw e;
   }
   const pay = order.payments[0];
@@ -113,6 +122,7 @@ export async function checkout(user: User, key: string, couponCode: string | nul
     console.error('payment create failed', (e as Error).message);
     await db.payment.update({ where: { id: pay.id }, data: { status: 'FAILED', failureReason: 'gateway unavailable' } });
     await db.order.update({ where: { id: order.id }, data: { status: 'FAILED' } });
+    await releaseCodes(order.id);
     return { error: 'gateway' };
   }
 }
@@ -134,7 +144,7 @@ export async function syncPayment(providerRef: string): Promise<string> {
   if (r.status === 'PENDING') return 'pending';
   if (r.status === 'FAILED') {
     const u = await db.payment.updateMany({ where: { id: pay.id, status: 'INITIATED' }, data: { status: 'FAILED', failureReason: r.reason } });
-    if (u.count && pay.orderId) await db.order.updateMany({ where: { id: pay.orderId, status: 'PENDING' }, data: { status: 'FAILED' } });
+    if (u.count && pay.orderId) { await db.order.updateMany({ where: { id: pay.orderId, status: 'PENDING' }, data: { status: 'FAILED' } }); await releaseCodes(pay.orderId); }
     return 'failed';
   }
   if (r.amount !== pay.amount || r.currency !== pay.currency) {
@@ -174,6 +184,7 @@ async function fulfil(tx: Tx, orderId: string, now: Date, holdDays: number) {
     const ids = [it.productId, ...it.product.bundleItems.map((b) => b.productId)];
     await tx.entitlement.createMany({ data: ids.map((productId) => ({ userId: order.userId, productId, orderItemId: it.id })), skipDuplicates: true });
     if (it.sellerNet > 0) await tx.ledgerEntry.create({ data: { storeId: it.storeId, type: 'SALE', amount: it.sellerNet, availableAt: new Date(now.getTime() + holdDays * 864e5), orderItemId: it.id, note: it.title } });
+    if (it.product.delivery === 'CODE') await assignCode(tx, it, order.userId);
     await tx.product.update({ where: { id: it.productId }, data: { salesCount: { increment: 1 } } });
   }
   if (order.couponId) {
@@ -186,10 +197,18 @@ async function fulfil(tx: Tx, orderId: string, now: Date, holdDays: number) {
 
 async function afterPaid(order: Awaited<ReturnType<typeof fulfil>>, reward: number) {
   // دفع مكرر من نافذتين: يُنبَّه قسم المالية ليردّ المبلغ
-  const twice = await db.entitlement.findFirst({ where: { userId: order.userId, revokedAt: null, productId: { in: order.items.map((i) => i.productId) }, orderItem: { orderId: { not: order.id }, productId: { in: order.items.map((i) => i.productId) } } } });
+  const once = order.items.filter((i) => !repeatable({ delivery: i.product.delivery, price: i.price })).map((i) => i.productId);
+  const twice = await db.entitlement.findFirst({ where: { userId: order.userId, revokedAt: null, productId: { in: once }, orderItem: { orderId: { not: order.id }, productId: { in: once } } } });
   if (twice && order.total > 0) await notifyStaff(['FINANCE'], { type: 'finance', ar: `شراء مكرر للمنتج نفسه في الطلب ${order.number}. راجع الاسترداد.`, en: `Duplicate purchase in order ${order.number}. Review for refund.`, href: `/admin/orders?q=${order.number}` });
   await notify(order.userId, { type: 'order', ar: `اكتمل طلبك ${order.number}، وملفاتك جاهزة للتحميل`, en: `Order ${order.number} is complete. Your files are ready`, href: '/account/library', email: true });
   for (const it of order.items) await notify(it.store.ownerId, { type: 'sale', ar: `عملية بيع جديدة: ${it.title} (${sar(it.sellerNet, 'ar')})`, en: `New sale: ${it.title} (${sar(it.sellerNet, 'en')})`, href: '/seller/orders', email: true });
+  for (const it of order.items.filter((i) => i.product.delivery === 'CODE')) {
+    const left = await stockOf(it.productId);
+    if (!(await db.productCode.count({ where: { orderItemId: it.id } }))) {
+      await notify(it.store.ownerId, { type: 'product', ar: `زبون دفع وينتظر كود «${it.title}». أضف أكوادًا ليصله فورًا`, en: `A buyer is waiting for a "${it.title}" code. Add codes to deliver it`, href: `/seller/products/${it.productId}`, email: true });
+      await notifyStaff(['SUPPORT'], { type: 'product', ar: `طلب ${order.number} ينتظر كودًا`, en: `Order ${order.number} is waiting for a code`, href: `/admin/orders?q=${order.number}` });
+    } else if (left === 5 || left === 0) await notify(it.store.ownerId, { type: 'product', ar: left ? `بقي 5 أكواد فقط من «${it.title}»` : `نفدت أكواد «${it.title}»`, en: left ? `Only 5 codes left for "${it.title}"` : `"${it.title}" is out of codes`, href: `/seller/products/${it.productId}`, email: true });
+  }
   if (order.total >= 100000) await notifyStaff(['FINANCE'], { type: 'finance', ar: `طلب بقيمة مرتفعة ${order.number}: ${sar(order.total, 'ar')}`, en: `High value order ${order.number}: ${sar(order.total, 'en')}`, href: '/admin/orders' });
   // مكافأة الإحالة: كوبون لمن دعا، عند أول عملية مدفوعة فقط
   if (order.user.referredById && order.total > 0 && reward > 0) {
@@ -234,6 +253,7 @@ export async function refundItem(itemId: string, reason: string) {
     await tx.order.update({ where: { id: o.id }, data: { status: all ? 'REFUNDED' : 'PARTIALLY_REFUNDED' } });
     if (pay) await tx.payment.update({ where: { id: pay.id }, data: { refunded: { increment: it.paid }, status: all ? 'REFUNDED' : 'PARTIALLY_REFUNDED' } });
     await tx.entitlement.updateMany({ where: { orderItemId: it.id }, data: { revokedAt: new Date() } });
+    await tx.productCode.updateMany({ where: { orderItemId: it.id }, data: { revokedAt: new Date() } }); // لا يعود للمخزون لأن المشتري ربما رآه
     if (it.sellerNet > 0) await tx.ledgerEntry.create({ data: { storeId: it.storeId, type: 'REFUND', amount: -it.sellerNet, availableAt: it.ledger[0]?.availableAt ?? new Date(), orderItemId: it.id, note: reason } });
     await tx.product.update({ where: { id: it.productId }, data: { salesCount: { decrement: 1 } } });
   });

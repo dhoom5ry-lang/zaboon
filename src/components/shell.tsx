@@ -7,7 +7,7 @@ import { currentPrice, sar } from '@/lib/format';
 import { getSettings } from '@/lib/settings';
 import { getT } from '@/lib/i18n';
 import { env } from '@/lib/env';
-import { AppIcon, Wordmark } from './brand';
+import { Wordmark } from './brand';
 import { BellLink, BottomNav, CartLink, FavLink, HeaderNav, LangButton, MobileMenu, SearchBox, type NavCat } from './nav';
 
 async function navCats(l: 'ar' | 'en'): Promise<NavCat[]> {
@@ -23,9 +23,9 @@ async function navCats(l: 'ar' | 'en'): Promise<NavCat[]> {
 }
 
 export async function Logo({ height = 36 }: { height?: number }) {
-  const s = await getSettings(); const { locale } = await getT();
+  const s = await getSettings();
   if (s.logoFileId) return <img src={`/api/img/${s.logoFileId}?w=400`} alt={s.nameAr} style={{ height }} className="w-auto" />;
-  return <span className="flex items-center gap-2.5"><AppIcon size={height + 2} />{locale === 'ar' ? <Wordmark height={height - 2} label={s.nameAr} /> : <b className="font-display text-xl font-bold tracking-wide text-ink">{s.nameEn}</b>}</span>;
+  return <span className="flex items-center gap-2.5"><Wordmark className="h-9 text-ink lg:h-[46px]" label={`${s.nameAr} ${s.nameEn}`} /></span>;
 }
 
 export async function Header() {
@@ -39,7 +39,7 @@ export async function Header() {
       <header className="no-print sticky top-0 z-50 border-b bg-white">
         <div className="wrap flex h-17 items-center gap-1.5 lg:h-19 lg:gap-3">
           <MobileMenu cats={cats} user={u?.name ?? null} sell={<Link href={sell.href} className="btn-primary w-full">{sell.label}</Link>} />
-          <Link href="/" aria-label={t('زَبون، الرئيسية', 'ZABOON home')} className="shrink-0 rounded-lg"><Logo /></Link>
+          <Link href="/market" aria-label={t('زَبون، الرئيسية', 'ZABOON home')} className="shrink-0 rounded-lg"><Logo /></Link>
           <div className="mx-auto hidden max-w-2xl flex-1 px-4 lg:block"><SearchBox /></div>
           <div className="ms-auto flex items-center lg:ms-0"><span className="max-sm:hidden"><LangButton /></span>{u && <BellLink n={unread} />}<FavLink /><CartLink n={cart} /></div>
           {u ? (
@@ -72,7 +72,7 @@ export async function Footer() {
   return (
     <footer className="no-print mt-20 bg-ink text-white/80 max-lg:pb-20">
       <div className="wrap grid gap-10 py-14 md:grid-cols-[1.4fr_2fr]">
-        <div><Wordmark height={46} color="#fff" accent="#86A8FF" label={s.nameAr} /><p className="mt-5 max-w-xs text-[15px]">{t(s.taglineAr, s.taglineEn)}</p>{social.length > 0 && <div className="mt-5 flex flex-wrap gap-2">{social.map(([k, n, h]) => <a key={k} href={h} rel="noopener noreferrer" target="_blank" className="rounded-lg border border-white/20 px-3 py-1.5 text-sm hover:bg-white/10">{n}</a>)}</div>}</div>
+        <div><Wordmark height={52} className="text-white" dot="#fff" /><p className="mt-5 max-w-xs text-[15px]">{t(s.taglineAr, s.taglineEn)}</p>{social.length > 0 && <div className="mt-5 flex flex-wrap gap-2">{social.map(([k, n, h]) => <a key={k} href={h} rel="noopener noreferrer" target="_blank" className="rounded-lg border border-white/20 px-3 py-1.5 text-sm hover:bg-white/10">{n}</a>)}</div>}</div>
         <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">{cols.map(([h, ls]) => <div key={h}><h2 className="text-[15px] !text-white">{h}</h2><ul className="mt-3">{ls.map(([a, b]) => <li key={a}><Link href={a} className="inline-flex min-h-9 items-center text-[15px] hover:text-white">{b}</Link></li>)}</ul></div>)}</div>
       </div>
       <div className="border-t border-white/12"><div className="wrap flex flex-wrap items-center justify-between gap-4 py-5 text-[13px]"><p>© {new Date().getFullYear()} {t(s.nameAr, s.nameEn)}{s.crNumber && ` · ${t('س.ت', 'CR')} ${s.crNumber}`}{s.vatEnabled && ` · ${t('الرقم الضريبي', 'VAT')} ${s.vatNumber}`}</p><div className="flex items-center gap-3"><div className="flex flex-wrap gap-1.5" dir="ltr">{METHODS.map((m) => <span key={m} className="rounded-md border border-white/20 px-2 py-0.5 text-xs font-medium">{m}</span>)}</div><span className="sm:hidden [&_button]:text-white"><LangButton /></span></div></div></div>

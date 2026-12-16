@@ -11,6 +11,7 @@ export async function purgeDemo() {
     await tx.withdrawal.deleteMany({ where: { storeId: { in: stores } } });
     await tx.payment.deleteMany({ where: { OR: [{ orderId: { in: orders } }, { provider: 'sandbox' }] } });
     await tx.entitlement.deleteMany({ where: { orderItem: { orderId: { in: orders } } } });
+    await tx.productCode.deleteMany({ where: { orderItem: { orderId: { in: orders } } } }); // كود شوهد في الاختبار لا يُباع
     await tx.order.deleteMany({ where: { id: { in: orders } } });
     await tx.orderItem.deleteMany({ where: { storeId: { in: stores } } });
     await tx.product.deleteMany({ where: { isDemo: true } });

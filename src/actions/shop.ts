@@ -3,22 +3,25 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
 import { action, bool, email, fail, id, int, text } from '@/lib/form';
-import { cartKey, clientIp, getUser, rateLimit, requireUser, visitorId } from '@/lib/auth';
-import { cartProducts, checkout, LIVE, processWebhook, quote } from '@/lib/orders';
+import { cartKey, clientIp, getUser, rateLimit, requireUser, visitorId, visitSource } from '@/lib/auth';
+import { cartProducts, checkout, LIVE, processWebhook, quote, repeatable } from '@/lib/orders';
 import { hmac, randomToken, signToken } from '@/lib/crypto';
 import { notify, notifyStaff } from '@/lib/notify';
 import { ownReadyFile } from '@/lib/storage';
 import { sar } from '@/lib/format';
 import { recount } from '@/lib/reviews';
 import { env } from '@/lib/env';
+import { stockOf } from '@/lib/codes';
+import { decrypt } from '@/lib/crypto';
 
-export async function cartAdd(productId: string): Promise<{ count: number; state: 'added' | 'owned' | 'own' | 'gone' }> {
+export async function cartAdd(productId: string): Promise<{ count: number; state: 'added' | 'owned' | 'own' | 'gone' | 'stock' }> {
   const key = await cartKey(), u = await getUser();
   const p = await db.product.findFirst({ where: { AND: [LIVE, { id: productId }] }, include: { store: true } });
   const count = () => db.cartItem.count({ where: { cartKey: key } });
   if (!p) return { count: await count(), state: 'gone' };
   if (u && p.store.ownerId === u.id) return { count: await count(), state: 'own' };
-  if (u && (await db.entitlement.findFirst({ where: { userId: u.id, productId, revokedAt: null } }))) return { count: await count(), state: 'owned' };
+  if (p.delivery === 'CODE' && !(await stockOf(p.id))) return { count: await count(), state: 'stock' };
+  if (u && !repeatable(p) && (await db.entitlement.findFirst({ where: { userId: u.id, productId, revokedAt: null } }))) return { count: await count(), state: 'owned' };
   if ((await count()) < 50) await db.cartItem.upsert({ where: { cartKey_productId: { cartKey: key, productId } }, create: { cartKey: key, productId }, update: {} });
   revalidatePath('/cart');
   return { count: await count(), state: 'added' };
@@ -66,8 +69,9 @@ export const placeOrder = action(async (fd, t) => {
   if (!bool(fd, 'consent')) fail('وافق على بدء توفير المحتوى الرقمي فورًا لإتمام الشراء', 'Agree to immediate digital delivery to complete the purchase');
   const key = id(fd, 'key');
   if (!/^[\w-]{20,60}$/.test(key)) fail('حدّث الصفحة ثم أعد المحاولة', 'Refresh the page and try again');
-  const r = await checkout(u, await cartKey(), id(fd, 'coupon') || null, key, t('أوافق على توفير المحتوى الرقمي فور الدفع، وأعلم أن حق فسخ العقد يسقط بعد ذلك ما لم يكن المنتج معيبًا أو مخالفًا لوصفه.', 'I agree to delivery of the digital content right after payment, and I understand the right to withdraw ends then unless the product is defective or not as described.'));
+  const r = await checkout(u, await cartKey(), id(fd, 'coupon') || null, key, t('أوافق على توفير المحتوى الرقمي فور الدفع، وأعلم أن حق فسخ العقد يسقط بعد ذلك ما لم يكن المنتج معيبًا أو مخالفًا لوصفه.', 'I agree to delivery of the digital content right after payment, and I understand the right to withdraw ends then unless the product is defective or not as described.'), await visitSource());
   if ('error' in r) {
+    if (r.error === 'stock') fail(`نفد مخزون «${r.title}». احذفه من السلة ثم أكمل.`, `"${r.title}" is out of stock. Remove it to continue.`);
     const m: Record<string, [string, string]> = {
       empty: ['سلتك فارغة', 'Your cart is empty'], own: ['لا يمكنك شراء منتجات متجرك', 'You cannot buy from your own store'], owned: ['أحد منتجات السلة موجود في مكتبتك. احذفه من السلة ثم أكمل.', 'One of these is already in your library. Remove it to continue.'],
       demo: ['في السلة منتج تجريبي غير معروض للبيع. احذفه ثم أكمل.', 'Your cart has a sample product that is not for sale. Remove it to continue.'],
@@ -108,6 +112,20 @@ export const download = action(async (fd) => {
   await db.downloadLog.create({ data: { entitlementId: ent!.id, userId: u.id, fileId: f!.fileId, ip: await clientIp() } });
   return { go: `/api/download/${signToken('download', { f: f!.fileId, u: u.id, e: ent!.id }, 300)}` };
 });
+
+/** لا يُرسل الكود إلى المتصفح إلا عند طلب إظهاره، وتُسجَّل أول مرة */
+export async function revealCode(codeId: string): Promise<string | null> {
+  const u = await getUser();
+  if (!u || !(await rateLimit(`reveal:${u.id}`, 120, 3600))) return null;
+  const c = await db.productCode.findFirst({ where: { id: codeId, userId: u.id, revokedAt: null, orderItem: { refundedAt: null } } });
+  if (!c) return null;
+  if (!c.revealedAt) {
+    await db.productCode.update({ where: { id: c.id }, data: { revealedAt: new Date() } });
+    const ent = await db.entitlement.findFirst({ where: { userId: u.id, orderItemId: c.orderItemId! } });
+    if (ent) { await db.entitlement.update({ where: { id: ent.id }, data: { downloads: { increment: 1 } } }); await db.downloadLog.create({ data: { entitlementId: ent.id, userId: u.id, fileId: `code:${c.id}`, ip: await clientIp() } }); }
+  }
+  return decrypt(c.valueEncrypted);
+}
 
 export const saveReview = action(async (fd, t) => {
   const u = await requireUser();

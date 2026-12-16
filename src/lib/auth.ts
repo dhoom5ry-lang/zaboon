@@ -4,6 +4,7 @@ import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { db } from './db';
 import { randomToken, sha256 } from './crypto';
+import { SOURCES } from './sources';
 import type { Role } from '@/generated/prisma/client';
 
 const COOKIE = 'zb_session';
@@ -94,4 +95,6 @@ export async function rateLimit(key: string, max: number, windowSec: number) {
 
 /** معرّف زائر مجهول للسلة والتوصيات. تضعه proxy.ts في كل طلب. */
 export const visitorId = cache(async () => (await headers()).get('x-visitor') ?? (await cookies()).get('zb_v')?.value ?? 'anon');
+/** من أين جاء الزائر (آخر مصدر خارجي خلال أسبوع) */
+export const visitSource = cache(async () => { const s = (await headers()).get('x-source') ?? 'direct'; return s in SOURCES ? s : 'other'; });
 export const cartKey = cache(async () => { const u = await getUser(); return u ? `u:${u.id}` : `v:${await visitorId()}`; });

@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react';
 
 type P = { bg: string; fg: string; ac: string; lo: string };
+// درجات الهوية فقط: الأزرق الملكي، الكحلي، الأبيض، الرمادي، ومشتقاتها الفاتحة
 const PALETTES: Record<string, P> = {
-  royal: { bg: '#2457E6', fg: '#FFFFFF', ac: '#B9CDFF', lo: '#1B45BD' },
-  ink: { bg: '#172B59', fg: '#FFFFFF', ac: '#86A8FF', lo: '#22397120' },
-  mist: { bg: '#DFE8FD', fg: '#172B59', ac: '#2457E6', lo: '#FFFFFF' },
-  sand: { bg: '#F2E6D0', fg: '#3B2B12', ac: '#C07F1F', lo: '#FFF9EE' },
-  sage: { bg: '#D5EADF', fg: '#0F3D2E', ac: '#1B7F5A', lo: '#F3FBF7' },
-  clay: { bg: '#F4D9CE', fg: '#4B1E12', ac: '#C9532D', lo: '#FFF5F1' },
-  night: { bg: '#10201B', fg: '#EAF6F0', ac: '#5AD1A1', lo: '#1B322A' },
+  royal: { bg: '#2457E6', fg: '#FFFFFF', ac: '#BFD0FF', lo: '#1D49C6' },
+  ink: { bg: '#172B59', fg: '#FFFFFF', ac: '#86A8FF', lo: '#24407D' },
+  mist: { bg: '#E6ECFD', fg: '#172B59', ac: '#2457E6', lo: '#FFFFFF' },
+  sand: { bg: '#F4F6FA', fg: '#172B59', ac: '#4A76F0', lo: '#FFFFFF' },
+  sage: { bg: '#BFCEF8', fg: '#172B59', ac: '#2457E6', lo: '#EEF2FE' },
+  clay: { bg: '#4A76F0', fg: '#FFFFFF', ac: '#D5E0FF', lo: '#2457E6' },
+  night: { bg: '#0F1D3D', fg: '#FFFFFF', ac: '#5F8BFF', lo: '#172B59' },
 };
 const KEYS = Object.keys(PALETTES);
 const hash = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);

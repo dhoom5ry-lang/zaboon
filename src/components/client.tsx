@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Check, ChevronLeft, ChevronRight, CircleAlert, Heart, LoaderCircle, Share2, ShoppingCart, Star, UploadCloud, X } from 'lucide-react';
 import type { Locale } from '@/lib/format';
 import type { State } from '@/lib/form';
-import { buyNow, cartAdd, toggleFavorite, toggleFollow } from '@/actions/shop';
+import { buyNow, cartAdd, revealCode, toggleFavorite, toggleFollow } from '@/actions/shop';
 
 const Ctx = createContext<Locale>('ar');
 export const LocaleProvider = ({ locale, children }: { locale: Locale; children: ReactNode }) => <Ctx value={locale}>{children}</Ctx>;
@@ -25,7 +25,7 @@ export function Toaster() {
     <div className="pointer-events-none fixed inset-x-0 bottom-24 z-[90] flex flex-col items-center gap-2 px-4 lg:bottom-8" role="status" aria-live="polite">
       {list.map((x) => (
         <div key={x.id} className="rise pointer-events-auto flex max-w-md items-center gap-3 rounded-xl bg-ink px-4 py-3 text-sm text-white shadow-lift">
-          {x.kind === 'ok' ? <Check size={18} className="shrink-0 text-[#8fe0bb]" /> : <CircleAlert size={18} className="shrink-0 text-[#ffb4ab]" />}
+          {x.kind === 'ok' ? <Check size={18} className="shrink-0 text-ok" /> : <CircleAlert size={18} className="shrink-0 text-[#ffb4ab]" />}
           <span>{x.msg}</span>
           {x.link && <Link href={x.link.href} className="shrink-0 font-semibold underline underline-offset-4">{x.link.label}</Link>}
         </div>
@@ -97,6 +97,7 @@ export function CartButton({ id, full, label }: { id: string; full?: boolean; la
     window.dispatchEvent(new CustomEvent('cart', { detail: x.count }));
     if (x.state === 'added') toast(t('أُضيف إلى السلة', 'Added to cart'), 'ok', { href: '/cart', label: t('إتمام الشراء', 'Checkout') });
     else if (x.state === 'owned') toast(t('هذا المنتج في مكتبتك', 'Already in your library'), 'ok', { href: '/account/library', label: t('فتح المكتبة', 'Open library') });
+    else if (x.state === 'stock') toast(t('نفد المخزون', 'Out of stock'), 'bad');
     else toast(x.state === 'own' ? t('هذا منتج متجرك', 'This is your own product') : t('المنتج غير متاح الآن', 'Not available right now'), 'bad');
     r.refresh();
   });
@@ -171,7 +172,7 @@ export function Gallery({ items, children, title }: { items: string[]; children:
 }
 export function RatingInput({ value = 0 }: { value?: number }) {
   const { t } = useT(); const [v, set] = useState(value);
-  return <fieldset className="flex gap-1"><legend className="label">{t('تقييمك', 'Your rating')}</legend>{[1, 2, 3, 4, 5].map((n) => <label key={n} className="cursor-pointer p-1 has-focus-visible:outline-2"><input type="radio" name="rating" value={n} checked={v === n} onChange={() => set(n)} className="sr-only" aria-label={`${n} / 5`} /><Star size={28} className={n <= v ? 'fill-[#e5a100] text-[#e5a100]' : 'text-[#c3ccdc]'} /></label>)}</fieldset>;
+  return <fieldset className="flex gap-1"><legend className="label">{t('تقييمك', 'Your rating')}</legend>{[1, 2, 3, 4, 5].map((n) => <label key={n} className="cursor-pointer p-1 has-focus-visible:outline-2"><input type="radio" name="rating" value={n} checked={v === n} onChange={() => set(n)} className="sr-only" aria-label={`${n} / 5`} /><Star size={28} className={n <= v ? 'fill-[#2457E6] text-[#2457E6]' : 'text-[#c3ccdc]'} /></label>)}</fieldset>;
 }
 
 const ERR: Record<string, [string, string]> = {
@@ -242,4 +243,9 @@ export function AttachUploader({ productId, kind, attach, ...p }: { productId: s
 export function PrintButton() { const { t } = useT(); return <button type="button" className="btn-line no-print" onClick={() => print()}>{t('طباعة أو حفظ PDF', 'Print or save PDF')}</button>; }
 /** يحدّث صفحة النتيجة حتى يصل تأكيد الدفع */
 export function Poll() { const r = useRouter(); useEffect(() => { let n = 0; const i = setInterval(() => { if (++n > 20) clearInterval(i); else r.refresh(); }, 3000); return () => clearInterval(i); }, [r]); return null; }
+export function RevealCode({ id }: { id: string }) {
+  const { t } = useT(); const [v, set] = useState<string | null>(null); const [busy, start] = useTransition();
+  if (v) return <div className="flex flex-wrap items-center gap-2"><code className="num rounded-xl border border-dashed border-[#a9b5ce] bg-paper px-4 py-2 text-base font-bold break-all text-ink" dir="ltr">{v}</code><CopyText text={v} /></div>;
+  return <button type="button" className="btn-primary btn-sm" disabled={busy} onClick={() => start(async () => { const x = await revealCode(id); if (x) set(x); else toast(t('تعذّر إظهار الكود', 'Could not show the code'), 'bad'); })}>{t('إظهار الكود', 'Show code')}</button>;
+}
 export function CopyText({ text }: { text: string }) { const { t } = useT(); return <button type="button" className="btn-soft btn-sm" onClick={async () => { try { await navigator.clipboard.writeText(text); toast(t('نُسخ', 'Copied')); } catch { toast(text); } }}>{t('نسخ', 'Copy')}</button>; }

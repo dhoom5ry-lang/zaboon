@@ -12,6 +12,7 @@ import { currentPrice, sar, slugify } from '@/lib/format';
 import { searchTextOf } from '@/lib/catalog';
 import { getSettings } from '@/lib/settings';
 import { planOf } from '@/lib/plans';
+import { addCodes } from '@/lib/codes';
 import type { Store } from '@/generated/prisma/client';
 
 const RESERVED = ['admin', 'api', 'zaboon', 'support', 'store', 'new'];
@@ -64,6 +65,8 @@ export const saveProduct = action(async (fd, t) => {
   const cat = await db.category.findFirst({ where: { id: id(fd, 'categoryId'), active: true } });
   if (!cat) fail('اختر التصنيف', 'Choose a category');
   const kind = id(fd, 'kind') === 'BUNDLE' ? 'BUNDLE' as const : 'SINGLE' as const;
+  const delivery = kind === 'SINGLE' && id(fd, 'delivery') === 'CODE' ? 'CODE' as const : 'FILE' as const;
+  if (old && old.delivery !== delivery && ((await db.productFile.count({ where: { productId: old.id } })) || (await db.productCode.count({ where: { productId: old.id } })) || old.salesCount)) fail('لا يمكن تغيير طريقة التسليم بعد رفع الملفات أو الأكواد. أنشئ منتجًا جديدًا.', 'Delivery type cannot change once files or codes exist. Create a new product.');
   const price = money(fd, 'price', 'السعر', 'Price');
   const salePrice = optMoney(fd, 'salePrice', 'سعر العرض', 'Sale price');
   if (price > 0 && price < 500) fail('أقل سعر 5 ريالات، أو 0 لمنتج مجاني', 'Minimum price is SAR 5, or 0 for free');
@@ -73,6 +76,7 @@ export const saveProduct = action(async (fd, t) => {
   const videoUrl = text(fd, 'videoUrl', { max: 200, ar: 'رابط الفيديو', en: 'Video link' });
   if (videoUrl && !VIDEO.test(videoUrl)) fail('رابط الفيديو يجب أن يكون من YouTube أو Vimeo', 'Video must be a YouTube or Vimeo link');
   const core = {
+    delivery,
     title: text(fd, 'title', { min: 4, max: 90, ar: 'اسم المنتج', en: 'Title' }), titleEn: text(fd, 'titleEn', { max: 90, ar: 'الاسم بالإنجليزية', en: 'English title' }) || null,
     summary: text(fd, 'summary', { min: 10, max: 180, ar: 'الوصف المختصر', en: 'Short description' }), description: text(fd, 'description', { min: 30, max: 8000, ar: 'الوصف التفصيلي', en: 'Description' }),
     categoryId: cat!.id, kind, includes: lines(fd, 'includes'), requirements: text(fd, 'requirements', { max: 1000, ar: 'متطلبات الاستخدام', en: 'Requirements' }), software: lines(fd, 'software', 8),
@@ -82,16 +86,16 @@ export const saveProduct = action(async (fd, t) => {
   const rest = { price, salePrice, saleStartsAt, saleEndsAt, downloadLimit: optInt(fd, 'downloadLimit', 1, 1000, 'حد التحميل', 'Download limit'), includeUpdates: bool(fd, 'includeUpdates'), watermark: bool(fd, 'watermark') };
   let bundle: string[] = [];
   if (kind === 'BUNDLE') {
-    bundle = (await db.product.findMany({ where: { id: { in: fd.getAll('bundle').map(String) }, storeId: store.id, status: 'APPROVED', kind: 'SINGLE' }, select: { id: true } })).map((b) => b.id);
+    bundle = (await db.product.findMany({ where: { id: { in: fd.getAll('bundle').map(String) }, storeId: store.id, status: 'APPROVED', kind: 'SINGLE', delivery: 'FILE' }, select: { id: true } })).map((b) => b.id);
     if (bundle.length < 2) fail('اختر منتجين منشورين على الأقل للباقة', 'Pick at least two published products for the bundle');
   }
-  const fileTypes = old?.fileTypes ?? [];
+  const fileTypes = delivery === 'CODE' ? ['CODE'] : (old?.fileTypes ?? []).filter((x) => x !== 'CODE');
   const searchText = searchTextOf({ ...core, fileTypes }, store.name, cat!);
   const changed = !!old && (['title', 'summary', 'description', 'categoryId', 'license', 'videoUrl'] as const).some((k) => old[k] !== core[k]);
   const before = old ? currentPrice(old).price : null;
   const p = old
-    ? await db.product.update({ where: { id: old.id }, data: { ...core, ...rest, searchText, ...(changed && old.status === 'APPROVED' ? { pendingChanges: true } : {}) } })
-    : await db.product.create({ data: { ...core, ...rest, searchText, storeId: store.id, slug: await freeSlug(core.title, 'product') } });
+    ? await db.product.update({ where: { id: old.id }, data: { ...core, ...rest, searchText, fileTypes, ...(changed && old.status === 'APPROVED' ? { pendingChanges: true } : {}) } })
+    : await db.product.create({ data: { ...core, ...rest, searchText, fileTypes, storeId: store.id, slug: await freeSlug(core.title, 'product') } });
   await db.bundleItem.deleteMany({ where: { bundleId: p.id } });
   if (bundle.length) await db.bundleItem.createMany({ data: bundle.map((productId) => ({ bundleId: p.id, productId })) });
   const after = currentPrice(p).price;
@@ -160,12 +164,32 @@ export const removeFile = action(async (fd, t) => {
   revalidatePath(`/seller/products/${p.id}`);
   return { ok: sold ? t('أُرشف الملف، ويبقى متاحًا لمن اشترى نسخته', 'File archived. Earlier buyers of that version keep it') : t('حُذف الملف', 'File removed') };
 });
+export const pasteCodes = action(async (fd, t) => {
+  const { p } = await mine(id(fd));
+  if (p.delivery !== 'CODE') fail('هذا المنتج يُسلَّم كملف', 'This product is delivered as a file');
+  const raw = String(fd.get('codes') ?? '');
+  if (raw.length > 1_000_000) fail('النص طويل جدًا. أضف الأكواد على دفعات.', 'Too much text. Add codes in batches.');
+  const values = raw.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  if (!values.length) fail('الصق كودًا واحدًا على الأقل، كل كود في سطر', 'Paste at least one code, one per line');
+  if (values.length > 5000) fail('الحد 5000 كود في المرة الواحدة', 'At most 5000 codes at a time');
+  if (values.some((v) => v.length > 300)) fail('أحد الأسطر أطول من 300 حرف. تأكد أن كل كود في سطر.', 'A line is over 300 characters. Put one code per line.');
+  const r = await addCodes(p, values);
+  revalidatePath(`/seller/products/${p.id}`);
+  return { ok: [t(`أُضيف ${r.added} كود`, `${r.added} codes added`), r.skipped ? t(`وتُجوهل ${r.skipped} مكرر`, `${r.skipped} duplicates skipped`) : '', r.delivered ? t(`وسُلّم ${r.delivered} لزبائن ينتظرون`, `${r.delivered} delivered to waiting buyers`) : ''].filter(Boolean).join('، ') };
+});
+export const clearCodes = action(async (fd, t) => {
+  const { p } = await mine(id(fd));
+  const r = await db.productCode.deleteMany({ where: { productId: p.id, assignedAt: null, OR: [{ reservedUntil: null }, { reservedUntil: { lt: new Date() } }] } });
+  revalidatePath(`/seller/products/${p.id}`);
+  return { ok: t(`حُذف ${r.count} كود غير مباع`, `${r.count} unsold codes removed`) };
+});
 export const productState = action(async (fd, t) => {
   const { p, store } = await mine(id(fd));
   const to = id(fd, 'to');
   if (to === 'submit') {
     if (!['DRAFT', 'REJECTED'].includes(p.status)) fail('المنتج أُرسل من قبل', 'Already submitted');
-    if (p.kind === 'SINGLE' && !p.files.some((f) => f.file.status === 'READY' && !f.archived)) fail('ارفع ملفًا رقميًا واحدًا على الأقل قبل الإرسال', 'Upload at least one digital file first');
+    if (p.delivery === 'CODE') { if (!(await db.productCode.count({ where: { productId: p.id, assignedAt: null } }))) fail('أضف كودًا واحدًا على الأقل قبل الإرسال', 'Add at least one code first'); }
+    else if (p.kind === 'SINGLE' && !p.files.some((f) => f.file.status === 'READY' && !f.archived)) fail('ارفع ملفًا رقميًا واحدًا على الأقل قبل الإرسال', 'Upload at least one digital file first');
     await db.product.update({ where: { id: p.id }, data: { status: 'PENDING', rejectReason: null } });
     await notifyStaff(['MODERATOR'], { type: 'product', ar: `منتج ينتظر المراجعة: ${p.title}`, en: `Product awaiting review: ${p.title}`, href: '/admin/products?tab=review' });
   } else if (to === 'pause' && p.status === 'APPROVED') await db.product.update({ where: { id: p.id }, data: { status: 'PAUSED' } });
