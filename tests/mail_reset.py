@@ -5,8 +5,12 @@ from playwright.sync_api import sync_playwright
 BASE=os.environ.get('BASE','http://localhost:3000'); DB=os.environ['DATABASE_URL']; mail=[]; mode={'c':201}; bad=0
 class M(BaseHTTPRequestHandler):
     def log_message(s,*a): pass
+    def do_GET(s):
+        bad=mode['c']!=201; b=json.dumps({'ok':not bad,'error':'Key not found'} if bad else {'ok':True}).encode(); s.send_response(200); s.end_headers(); s.wfile.write(b)
     def do_POST(s):
-        d=json.loads(s.rfile.read(int(s.headers['content-length']))); mail.append((s.headers['api-key'],d)); b=json.dumps({'messageId':'x'} if mode['c']==201 else {'code':'unauthorized','message':'Key not found'}).encode(); s.send_response(mode['c']); s.end_headers(); s.wfile.write(b)
+        d=json.loads(s.rfile.read(int(s.headers['content-length'])))
+        if s.path=='/exec': mail.append((d['key'],{'to':[{'email':d['to']}],'sender':{'email':os.environ['ADMIN_EMAIL']},'htmlContent':d['html'],'textContent':d['text']})); s.send_response(302); s.send_header('location','http://localhost:9200/echo'); s.end_headers(); return
+        mail.append((s.headers['api-key'],d)); b=json.dumps({'messageId':'x'} if mode['c']==201 else {'code':'unauthorized','message':'Key not found'}).encode(); s.send_response(mode['c']); s.end_headers(); s.wfile.write(b)
 threading.Thread(target=ThreadingHTTPServer(('127.0.0.1',9200),M).serve_forever,daemon=True).start()
 def sql(q): return subprocess.run(['psql',DB,'-tAc',q],capture_output=True,text=True,check=True).stdout.strip()
 def check(n,c,i=''):

@@ -8,6 +8,14 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 /** Brevo عبر HTTPS لأن بعض الاستضافات تقفل منافذ SMTP، وإلا فخادم SMTP */
 async function deliver(m: { to: string; subject: string; text: string; html: string }) {
+  if (env.gmailUrl && env.gmailKey) {
+    // سكربت Google Apps Script في حساب صاحب الموقع (docs/gmail-script.gs). ينفّذ الإرسال ثم يحوّل إلى صفحة الرد
+    const r = await fetch(env.gmailUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(30000), body: JSON.stringify({ key: env.gmailKey, ...m }) });
+    const raw = await r.text(); let d: { ok?: boolean; error?: string } = {};
+    try { d = JSON.parse(raw); } catch { throw new Error(`Gmail ${r.status}: الرابط لا يرد كما يجب. تأكد أن النشر «Web app» ومتاح لـ Anyone`); }
+    if (!d.ok) throw new Error(`Gmail: ${d.error ?? r.status}`);
+    return;
+  }
   if (!env.brevoKey) {
     const { createTransport } = await import('nodemailer');
     await createTransport(env.smtpUrl).sendMail({ from: env.mailFrom, ...m });
