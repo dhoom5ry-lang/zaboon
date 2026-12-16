@@ -1,0 +1,7 @@
+import { AudioLines, Award, BadgeCheck, BookOpen, Bot, Box, Brush, Camera, ChartColumn, ClipboardList, Clapperboard, Code, CreditCard, Download, FileSpreadsheet, FileText, Gift, GraduationCap, Headphones, Image, Layers, Layout, LayoutTemplate, LibraryBig, Megaphone, Music, NotebookPen, Package, Palette, PanelsTopLeft, PenTool, Plug, Presentation, Puzzle, Rocket, ShieldCheck, ShoppingBag, Sparkles, Star, Store, Tag, Type, User, Video, Wrench, LayoutDashboard, House, Heart, Bell, LifeBuoy, Settings, Users, Wallet, TicketPercent, Flag, ScrollText, Banknote, Crown, MessageCircle, Folder, Newspaper, type LucideIcon } from 'lucide-react';
+
+export const ICONS: Record<string, LucideIcon> = { AudioLines, Award, BadgeCheck, BookOpen, Bot, Box, Brush, Camera, ChartColumn, ClipboardList, Clapperboard, Code, CreditCard, Download, FileSpreadsheet, FileText, Gift, GraduationCap, Headphones, Image, Layers, Layout, LayoutTemplate, LibraryBig, Megaphone, Music, NotebookPen, Package, Palette, PanelsTopLeft, PenTool, Plug, Presentation, Puzzle, Rocket, ShieldCheck, ShoppingBag, Sparkles, Star, Store, Tag, Type, User, Video, Wrench, LayoutDashboard, House, Heart, Bell, LifeBuoy, Settings, Users, Wallet, TicketPercent, Flag, ScrollText, Banknote, Crown, MessageCircle, Folder, Newspaper };
+export function Icon({ name, size = 20, className }: { name: string; size?: number; className?: string }) {
+  const C = ICONS[name] ?? Package;
+  return <C size={size} strokeWidth={1.75} className={className} aria-hidden />;
+}

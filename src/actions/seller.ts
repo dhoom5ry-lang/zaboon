@@ -1,0 +1,246 @@
+'use server';
+import { redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
+import { db } from '@/lib/db';
+import { action, bool, fail, id, int, lines, money, optInt, optMoney, text, when } from '@/lib/form';
+import { audit, requireSeller, requireUser } from '@/lib/auth';
+import { encrypt, validSaudiIban } from '@/lib/crypto';
+import { ownReadyFile } from '@/lib/storage';
+import { notifyMany, notifyStaff } from '@/lib/notify';
+import { payForPlan, requestWithdrawal } from '@/lib/orders';
+import { currentPrice, sar, slugify } from '@/lib/format';
+import { searchTextOf } from '@/lib/catalog';
+import { getSettings } from '@/lib/settings';
+import { planOf } from '@/lib/plans';
+import type { Store } from '@/generated/prisma/client';
+
+const RESERVED = ['admin', 'api', 'zaboon', 'support', 'store', 'new'];
+async function freeSlug(base: string, model: 'store' | 'product', selfId?: string) {
+  const root = slugify(base) || model;
+  for (let i = 0; ; i++) {
+    const s = i ? `${root}-${i + 1}` : root;
+    const hit = model === 'store' ? await db.store.findUnique({ where: { slug: s } }) : await db.product.findUnique({ where: { slug: s } });
+    if ((!hit || hit.id === selfId) && !RESERVED.includes(s)) return s;
+  }
+}
+
+export const applySeller = action(async (fd, t) => {
+  const u = await requireUser('/seller/apply');
+  if (u.store && u.store.status !== 'REJECTED') fail('لديك طلب سابق', 'You already applied');
+  const name = text(fd, 'name', { min: 2, max: 50, ar: 'اسم المتجر', en: 'Store name' });
+  const entityType = ['individual', 'freelance', 'company'].includes(id(fd, 'entityType')) ? id(fd, 'entityType') : 'individual';
+  const registrationNo = text(fd, 'registrationNo', { max: 40, ar: 'رقم السجل أو الوثيقة', en: 'Registration number' });
+  if (entityType !== 'individual' && registrationNo.length < 6) fail('أدخل رقم السجل التجاري أو وثيقة العمل الحر', 'Enter your commercial registration or freelance document number');
+  const iban = id(fd, 'iban').replace(/\s/g, '').toUpperCase();
+  if (!validSaudiIban(iban)) fail('رقم الآيبان غير صحيح. يبدأ بـ SA ويتبعه 22 رقمًا.', 'Invalid IBAN. It starts with SA followed by 22 digits.');
+  if (!bool(fd, 'terms')) fail('وافق على اتفاقية البائعين للمتابعة', 'Accept the seller agreement to continue');
+  const phone = text(fd, 'phone', { min: 9, max: 20, ar: 'الجوال', en: 'Phone' });
+  const data = {
+    name, slug: await freeSlug(id(fd, 'slug') || name, 'store', u.store?.id), entityType, registrationNo: registrationNo || null, phone,
+    description: text(fd, 'description', { max: 600, ar: 'وصف المتجر', en: 'Store description' }),
+    legalName: text(fd, 'legalName', { min: 4, max: 100, ar: 'الاسم النظامي', en: 'Legal name' }),
+    ibanEncrypted: encrypt(iban), ibanLast4: iban.slice(-4), ibanName: text(fd, 'ibanName', { min: 4, max: 100, ar: 'اسم صاحب الحساب', en: 'Account holder' }),
+    termsAcceptedAt: new Date(), status: 'PENDING' as const, rejectReason: null,
+  };
+  if (u.store) await db.store.update({ where: { id: u.store.id }, data }); else await db.store.create({ data: { ...data, ownerId: u.id } });
+  await notifyStaff(['MODERATOR'], { type: 'seller', ar: `طلب بائع جديد: ${name}`, en: `New seller application: ${name}`, href: '/admin/sellers' });
+  revalidatePath('/seller/apply');
+  return { ok: t('وصل طلبك وسنراجعه قريبًا', 'Application received') };
+});
+
+async function checkLimit(store: Store) {
+  const plan = await planOf(store), s = await getSettings();
+  const max = plan ? (plan.price === 0 ? plan.maxProducts ?? s.freePlanMaxProducts : plan.maxProducts) : s.freePlanMaxProducts;
+  if (max != null && (await db.product.count({ where: { storeId: store.id, status: { not: 'DELETED' } } })) >= max) fail(`باقتك تسمح بـ ${max} منتجات. رقِّ باقتك لإضافة المزيد.`, `Your plan allows ${max} products. Upgrade to add more.`);
+}
+const VIDEO = /^https:\/\/(www\.)?(youtube\.com\/watch\?v=|youtu\.be\/|vimeo\.com\/)[\w-]+/;
+
+export const saveProduct = action(async (fd, t) => {
+  const { user, store } = await requireSeller();
+  const pid = id(fd);
+  const old = pid ? await db.product.findFirst({ where: { id: pid, storeId: store.id, status: { not: 'DELETED' } }, include: { bundleItems: true } }) : null;
+  if (pid && !old) fail('المنتج غير موجود', 'Product not found');
+  if (!old) await checkLimit(store);
+  const cat = await db.category.findFirst({ where: { id: id(fd, 'categoryId'), active: true } });
+  if (!cat) fail('اختر التصنيف', 'Choose a category');
+  const kind = id(fd, 'kind') === 'BUNDLE' ? 'BUNDLE' as const : 'SINGLE' as const;
+  const price = money(fd, 'price', 'السعر', 'Price');
+  const salePrice = optMoney(fd, 'salePrice', 'سعر العرض', 'Sale price');
+  if (price > 0 && price < 500) fail('أقل سعر 5 ريالات، أو 0 لمنتج مجاني', 'Minimum price is SAR 5, or 0 for free');
+  if (salePrice != null && salePrice >= price) fail('سعر العرض يجب أن يكون أقل من السعر الأساسي', 'Sale price must be below the regular price');
+  const saleStartsAt = salePrice != null ? when(fd, 'saleStartsAt') : null, saleEndsAt = salePrice != null ? when(fd, 'saleEndsAt') : null;
+  if (saleStartsAt && saleEndsAt && saleEndsAt <= saleStartsAt) fail('نهاية العرض يجب أن تكون بعد بدايته', 'The sale must end after it starts');
+  const videoUrl = text(fd, 'videoUrl', { max: 200, ar: 'رابط الفيديو', en: 'Video link' });
+  if (videoUrl && !VIDEO.test(videoUrl)) fail('رابط الفيديو يجب أن يكون من YouTube أو Vimeo', 'Video must be a YouTube or Vimeo link');
+  const core = {
+    title: text(fd, 'title', { min: 4, max: 90, ar: 'اسم المنتج', en: 'Title' }), titleEn: text(fd, 'titleEn', { max: 90, ar: 'الاسم بالإنجليزية', en: 'English title' }) || null,
+    summary: text(fd, 'summary', { min: 10, max: 180, ar: 'الوصف المختصر', en: 'Short description' }), description: text(fd, 'description', { min: 30, max: 8000, ar: 'الوصف التفصيلي', en: 'Description' }),
+    categoryId: cat!.id, kind, includes: lines(fd, 'includes'), requirements: text(fd, 'requirements', { max: 1000, ar: 'متطلبات الاستخدام', en: 'Requirements' }), software: lines(fd, 'software', 8),
+    license: ['personal', 'commercial', 'extended'].includes(id(fd, 'license')) ? id(fd, 'license') : 'personal', licenseNotes: text(fd, 'licenseNotes', { max: 1000, ar: 'تفاصيل الترخيص', en: 'License notes' }),
+    audiences: fd.getAll('audiences').map(String).filter((a) => ['owners', 'designers', 'creators', 'students', 'developers', 'marketers', 'stores'].includes(a)), videoUrl: videoUrl || null,
+  };
+  const rest = { price, salePrice, saleStartsAt, saleEndsAt, downloadLimit: optInt(fd, 'downloadLimit', 1, 1000, 'حد التحميل', 'Download limit'), includeUpdates: bool(fd, 'includeUpdates'), watermark: bool(fd, 'watermark') };
+  let bundle: string[] = [];
+  if (kind === 'BUNDLE') {
+    bundle = (await db.product.findMany({ where: { id: { in: fd.getAll('bundle').map(String) }, storeId: store.id, status: 'APPROVED', kind: 'SINGLE' }, select: { id: true } })).map((b) => b.id);
+    if (bundle.length < 2) fail('اختر منتجين منشورين على الأقل للباقة', 'Pick at least two published products for the bundle');
+  }
+  const fileTypes = old?.fileTypes ?? [];
+  const searchText = searchTextOf({ ...core, fileTypes }, store.name, cat!);
+  const changed = !!old && (['title', 'summary', 'description', 'categoryId', 'license', 'videoUrl'] as const).some((k) => old[k] !== core[k]);
+  const before = old ? currentPrice(old).price : null;
+  const p = old
+    ? await db.product.update({ where: { id: old.id }, data: { ...core, ...rest, searchText, ...(changed && old.status === 'APPROVED' ? { pendingChanges: true } : {}) } })
+    : await db.product.create({ data: { ...core, ...rest, searchText, storeId: store.id, slug: await freeSlug(core.title, 'product') } });
+  await db.bundleItem.deleteMany({ where: { bundleId: p.id } });
+  if (bundle.length) await db.bundleItem.createMany({ data: bundle.map((productId) => ({ bundleId: p.id, productId })) });
+  const after = currentPrice(p).price;
+  if (before !== after) await db.priceHistory.create({ data: { productId: p.id, price: after } });
+  if (before != null && after < before && p.status === 'APPROVED') {
+    const fans = await db.favorite.findMany({ where: { productId: p.id, userId: { not: user.id } }, select: { userId: true } });
+    await notifyMany(fans.map((f) => f.userId), { type: 'price', ar: `انخفض سعر «${p.title}» إلى ${sar(after, 'ar')}`, en: `"${p.title}" dropped to ${sar(after, 'en')}`, href: `/product/${p.slug}` });
+  }
+  if (changed && old?.status === 'APPROVED') await notifyStaff(['MODERATOR'], { type: 'product', ar: `تعديل على منتج منشور: ${p.title}`, en: `Published product edited: ${p.title}`, href: '/admin/products?tab=review' });
+  revalidatePath('/seller/products');
+  if (!old) redirect(`/seller/products/${p.id}?new=1`);
+  revalidatePath(`/seller/products/${p.id}`);
+  return { ok: t('حُفظ المنتج', 'Product saved') };
+});
+
+const mine = async (pid: string) => {
+  const { user, store } = await requireSeller();
+  const p = await db.product.findFirst({ where: { id: pid, storeId: store.id, status: { not: 'DELETED' } }, include: { files: { include: { file: true } }, images: true, bundleItems: true } });
+  if (!p) fail('المنتج غير موجود', 'Product not found');
+  return { user, store, p: p! };
+};
+export async function attachImage(productId: string, fileId: string) {
+  const { user, p } = await mine(productId);
+  if (p.images.length >= 8 || !(await ownReadyFile(fileId, user.id, 'PRODUCT_IMAGE'))) return false;
+  await db.productImage.create({ data: { productId: p.id, fileId, position: p.images.length } });
+  if (p.status === 'APPROVED') await db.product.update({ where: { id: p.id }, data: { pendingChanges: true } });
+  revalidatePath(`/seller/products/${p.id}`);
+  return true;
+}
+export const removeImage = action(async (fd) => {
+  const { p } = await mine(id(fd));
+  await db.productImage.deleteMany({ where: { id: id(fd, 'image'), productId: p.id } });
+  revalidatePath(`/seller/products/${p.id}`);
+});
+export const coverImage = action(async (fd) => {
+  const { p } = await mine(id(fd));
+  await db.productImage.updateMany({ where: { productId: p.id }, data: { position: { increment: 1 } } });
+  await db.productImage.updateMany({ where: { id: id(fd, 'image'), productId: p.id }, data: { position: 0 } });
+  revalidatePath(`/seller/products/${p.id}`);
+});
+async function refreshTypes(productId: string) {
+  const fs = await db.productFile.findMany({ where: { productId, archived: false }, include: { file: true } });
+  await db.product.update({ where: { id: productId }, data: { fileTypes: [...new Set(fs.map((f) => f.file.ext.toUpperCase()))] } });
+}
+export async function attachFile(productId: string, fileId: string) {
+  const { user, p } = await mine(productId);
+  if (p.files.length >= 40 || !(await ownReadyFile(fileId, user.id, 'PRODUCT_FILE'))) return false;
+  await db.productFile.create({ data: { productId: p.id, fileId } });
+  await refreshTypes(p.id);
+  if (p.status === 'APPROVED') {
+    await db.product.update({ where: { id: p.id }, data: { pendingChanges: true } });
+    await notifyStaff(['MODERATOR'], { type: 'product', ar: `ملف جديد ينتظر المراجعة: ${p.title}`, en: `New file awaiting review: ${p.title}`, href: '/admin/products?tab=review' });
+  }
+  revalidatePath(`/seller/products/${p.id}`);
+  return true;
+}
+export const removeFile = action(async (fd, t) => {
+  const { p } = await mine(id(fd));
+  const f = p.files.find((x) => x.id === id(fd, 'file'));
+  if (!f) fail('الملف غير موجود', 'File not found');
+  if (p.status === 'APPROVED' && f!.approved && p.files.filter((x) => x.approved && !x.archived).length <= 1) fail('لا يمكن إزالة آخر ملف من منتج منشور. ارفع البديل أولًا وانتظر الموافقة عليه.', 'You cannot remove the last file of a published product. Upload its replacement first.');
+  // لا نحذف ملفًا اشتراه أحد: يُؤرشف ويبقى لمن اشترى نسخته
+  const sold = await db.entitlement.count({ where: { productId: p.id } });
+  if (sold) await db.productFile.update({ where: { id: f!.id }, data: { archived: true } }); else await db.productFile.delete({ where: { id: f!.id } });
+  await refreshTypes(p.id);
+  revalidatePath(`/seller/products/${p.id}`);
+  return { ok: sold ? t('أُرشف الملف، ويبقى متاحًا لمن اشترى نسخته', 'File archived. Earlier buyers of that version keep it') : t('حُذف الملف', 'File removed') };
+});
+export const productState = action(async (fd, t) => {
+  const { p, store } = await mine(id(fd));
+  const to = id(fd, 'to');
+  if (to === 'submit') {
+    if (!['DRAFT', 'REJECTED'].includes(p.status)) fail('المنتج أُرسل من قبل', 'Already submitted');
+    if (p.kind === 'SINGLE' && !p.files.some((f) => f.file.status === 'READY' && !f.archived)) fail('ارفع ملفًا رقميًا واحدًا على الأقل قبل الإرسال', 'Upload at least one digital file first');
+    await db.product.update({ where: { id: p.id }, data: { status: 'PENDING', rejectReason: null } });
+    await notifyStaff(['MODERATOR'], { type: 'product', ar: `منتج ينتظر المراجعة: ${p.title}`, en: `Product awaiting review: ${p.title}`, href: '/admin/products?tab=review' });
+  } else if (to === 'pause' && p.status === 'APPROVED') await db.product.update({ where: { id: p.id }, data: { status: 'PAUSED' } });
+  else if (to === 'resume' && p.status === 'PAUSED') await db.product.update({ where: { id: p.id }, data: { status: 'APPROVED' } });
+  else if (to === 'feature') await db.product.update({ where: { id: p.id }, data: { featured: !p.featured } });
+  else if (to === 'delete') { await db.product.update({ where: { id: p.id }, data: { status: 'DELETED' } }); await audit({ id: store.ownerId, email: store.name }, 'product.delete', p.id); revalidatePath('/seller/products'); redirect('/seller/products'); }
+  else fail('لا يمكن تنفيذ ذلك على حالة المنتج الحالية', 'Not possible in the current state');
+  revalidatePath('/seller/products'); revalidatePath(`/seller/products/${p.id}`);
+  return { ok: to === 'submit' ? t('أُرسل المنتج للمراجعة', 'Sent for review') : t('حُدّثت حالة المنتج', 'Product updated') };
+});
+export const orderProducts = action(async (fd, t) => {
+  const { store } = await requireSeller();
+  for (const [k, v] of fd.entries()) if (k.startsWith('pos:')) await db.product.updateMany({ where: { id: k.slice(4), storeId: store.id }, data: { position: Math.max(0, Math.min(999, Number(v) || 0)) } });
+  revalidatePath('/seller/products');
+  return { ok: t('حُفظ الترتيب', 'Order saved') };
+});
+export const publishUpdate = action(async (fd, t) => {
+  const { p } = await mine(id(fd));
+  if (p.status !== 'APPROVED') fail('انشر التحديثات بعد الموافقة على المنتج', 'Publish updates once the product is approved');
+  if (p.files.some((f) => !f.approved && !f.archived)) fail('لديك ملفات تنتظر موافقة الإدارة. انشر التحديث بعدها.', 'Some files await approval. Publish the update after that.');
+  const version = text(fd, 'version', { min: 1, max: 20, ar: 'رقم الإصدار', en: 'Version' }), notes = text(fd, 'notes', { min: 5, max: 2000, ar: 'ما الجديد', en: 'Notes' });
+  await db.product.update({ where: { id: p.id }, data: { version, updates: { create: { version, notes } } } });
+  if (p.includeUpdates) {
+    const owners = await db.entitlement.findMany({ where: { productId: p.id, revokedAt: null }, distinct: ['userId'], select: { userId: true } });
+    await notifyMany(owners.map((o) => o.userId), { type: 'update', ar: `إصدار جديد ${version} من «${p.title}» في مكتبتك`, en: `Version ${version} of "${p.title}" is in your library`, href: '/account/library' });
+  }
+  revalidatePath(`/seller/products/${p.id}`);
+  return { ok: t('نُشر التحديث وأُشعر المشترون', 'Update published and buyers notified') };
+});
+
+export const saveStore = action(async (fd, t) => {
+  const { user, store } = await requireSeller();
+  const socials: Record<string, string> = {};
+  for (const k of ['x', 'instagram', 'tiktok', 'youtube', 'behance']) {
+    const v = id(fd, k).trim().replace(/^@/, '');
+    if (v) { if (!/^[\w.-]{2,40}$/.test(v)) fail(`${k}: اكتب اسم الحساب فقط دون رابط`, `${k}: enter the handle only`); socials[k] = v; }
+  }
+  const accent = id(fd, 'accent');
+  const img = async (k: string) => { const v = id(fd, k); return v && (await ownReadyFile(v, user.id, 'STORE_IMAGE')) ? v : undefined; };
+  await db.store.update({ where: { id: store.id }, data: { name: text(fd, 'name', { min: 2, max: 50, ar: 'اسم المتجر', en: 'Store name' }), description: text(fd, 'description', { max: 600, ar: 'الوصف', en: 'Description' }), accent: /^#[0-9a-f]{6}$/i.test(accent) ? accent : store.accent, socials, logoFileId: await img('logoFileId'), coverFileId: await img('coverFileId') } });
+  revalidatePath(`/store/${store.slug}`); revalidatePath('/seller/store');
+  return { ok: t('حُفظت بيانات المتجر', 'Store saved') };
+});
+export const saveCoupon = action(async (fd, t) => {
+  const { store } = await requireSeller();
+  if (!(await planOf(store))?.marketingTools) fail('الكوبونات متاحة في الباقة الاحترافية والمميزة', 'Coupons are part of the Pro and Premium plans');
+  const code = text(fd, 'code', { min: 3, max: 24, ar: 'رمز الكوبون', en: 'Code' }).toUpperCase();
+  if (!/^[A-Z0-9_-]+$/.test(code)) fail('رمز الكوبون: أحرف إنجليزية وأرقام فقط', 'Code: letters and digits only');
+  if (await db.coupon.findUnique({ where: { code } })) fail('هذا الرمز مستخدم. اختر رمزًا آخر.', 'That code is taken');
+  const percent = id(fd, 'type') !== 'FIXED';
+  const ids = fd.getAll('products').map(String);
+  const own = ids.length ? (await db.product.findMany({ where: { id: { in: ids }, storeId: store.id }, select: { id: true } })).map((p) => p.id) : [];
+  await db.coupon.create({ data: { code, storeId: store.id, type: percent ? 'PERCENT' : 'FIXED', value: percent ? int(fd, 'value', 1, 100, 'قيمة الخصم', 'Value') : money(fd, 'value', 'قيمة الخصم', 'Value'), minSubtotal: optMoney(fd, 'min', 'الحد الأدنى', 'Minimum') ?? 0, maxUses: optInt(fd, 'maxUses', 1, 100000, 'عدد الاستخدامات', 'Max uses'), oncePerUser: bool(fd, 'once'), startsAt: when(fd, 'startsAt'), endsAt: when(fd, 'endsAt'), campaign: text(fd, 'campaign', { max: 40, ar: 'الحملة', en: 'Campaign' }) || null, productIds: own } });
+  revalidatePath('/seller/coupons');
+  return { ok: t('أُنشئ الكوبون', 'Coupon created') };
+});
+export const toggleCoupon = action(async (fd) => {
+  const { store } = await requireSeller();
+  const c = await db.coupon.findFirst({ where: { id: id(fd), storeId: store.id } });
+  if (c) await db.coupon.update({ where: { id: c.id }, data: { active: !c.active } });
+  revalidatePath('/seller/coupons');
+});
+export const withdraw = action(async (fd, t) => {
+  const { user, store } = await requireSeller();
+  const amount = money(fd, 'amount', 'المبلغ', 'Amount');
+  const r = await requestWithdrawal(store.id, amount);
+  if ('error' in r) { const s = await getSettings(); if (r.error === 'min') fail(`أقل مبلغ للسحب ${sar(s.minWithdrawal, 'ar')}`, `Minimum withdrawal is ${sar(s.minWithdrawal, 'en')}`); else fail('المبلغ أكبر من رصيدك المتاح للسحب', 'That is more than your available balance'); }
+  await audit(user, 'withdrawal.request', store.id, { amount });
+  await notifyStaff(['FINANCE'], { type: 'withdrawal', ar: `طلب سحب ${sar(amount, 'ar')} من ${store.name}`, en: `${store.name} requested ${sar(amount, 'en')}`, href: '/admin/withdrawals' });
+  revalidatePath('/seller/wallet');
+  return { ok: t('أُرسل طلب السحب', 'Withdrawal requested') };
+});
+export const buyPlan = action(async (fd) => {
+  const { user, store } = await requireSeller();
+  redirect(await payForPlan(user, store.id, id(fd)));
+});
+
+

@@ -1,0 +1,12 @@
+import Link from 'next/link';
+import { db } from '@/lib/db';
+import { requirePerm } from '@/lib/auth';
+import { getT } from '@/lib/i18n';
+import { dateTime } from '@/lib/format';
+import { decideReport } from '@/actions/admin';
+import { Op } from '@/components/admin-bits';
+import { Empty, PageTitle, Tag } from '@/components/ui';
+export default async function R() {
+  await requirePerm('reports'); const { t, locale: l } = await getT(); const [ps, rs] = await Promise.all([db.productReport.findMany({ where: { status: 'OPEN' }, include: { product: true }, orderBy: { createdAt: 'asc' } }), db.reviewReport.findMany({ where: { status: 'OPEN' }, include: { review: { include: { product: true, user: true } } }, orderBy: { createdAt: 'asc' } })]);
+  return <><PageTitle title={t('البلاغات', 'Reports')} />{!ps.length && !rs.length && <Empty icon="Flag" title={t('لا بلاغات مفتوحة', 'No open reports')} />}<ul className="grid gap-3">{ps.map((r) => <li key={r.id} className="card p-5"><p className="flex flex-wrap items-center gap-2"><Tag tone="bad">{t('منتج', 'Product')}</Tag><Link href={`/product/${r.product.slug}`} className="font-semibold text-ink">{r.product.title}</Link><Tag tone="warn">{r.reason}</Tag></p><p className="mt-2 text-[15px] whitespace-pre-line">{r.details}</p><p className="num mt-1 text-[13px] text-muted">{r.email} · {dateTime(r.createdAt, l)}</p><div className="mt-4 flex gap-2"><Op action={decideReport} data={{ id: r.id, kind: 'product', op: 'uphold' }} label={t('إيقاف المنتج', 'Suspend product')} cls="btn-bad btn-sm" confirm={t('إيقاف المنتج وإبلاغ البائع؟', 'Suspend the product and notify the seller?')} /><Op action={decideReport} data={{ id: r.id, kind: 'product', op: 'dismiss' }} label={t('لا مخالفة', 'Dismiss')} /></div></li>)}{rs.map((r) => <li key={r.id} className="card p-5"><p className="flex flex-wrap items-center gap-2"><Tag tone="info">{t('مراجعة', 'Review')}</Tag><span className="text-ink">{r.review.user.name} · {r.review.product.title}</span></p><blockquote className="mt-2 rounded-xl bg-paper p-3 text-[15px]">{r.review.body || `${r.review.rating}/5`}</blockquote><p className="num mt-2 text-sm text-muted">{t('سبب البلاغ:', 'Reason:')} {r.reason} · {dateTime(r.createdAt, l)}</p><div className="mt-4 flex gap-2"><Op action={decideReport} data={{ id: r.id, kind: 'review', op: 'uphold' }} label={t('إخفاء المراجعة', 'Hide review')} cls="btn-bad btn-sm" /><Op action={decideReport} data={{ id: r.id, kind: 'review', op: 'dismiss' }} label={t('إبقاء المراجعة', 'Keep review')} /></div></li>)}</ul></>;
+}

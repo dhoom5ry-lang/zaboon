@@ -1,0 +1,18 @@
+import { db } from '@/lib/db';
+import { requireSeller } from '@/lib/auth';
+import { walletOf } from '@/lib/orders';
+import { getSettings } from '@/lib/settings';
+import { getT } from '@/lib/i18n';
+import { date, sar } from '@/lib/format';
+import { withdraw } from '@/actions/seller';
+import { ActionForm, Submit } from '@/components/client';
+import { Field, PageTitle, Panel, Stat, Status, TableBox } from '@/components/ui';
+export default async function Wallet() {
+  const { store } = await requireSeller(); const { t, locale: l } = await getT(); const s = await getSettings();
+  const [w, ws, led] = await Promise.all([walletOf(store.id), db.withdrawal.findMany({ where: { storeId: store.id }, orderBy: { createdAt: 'desc' }, take: 50 }), db.ledgerEntry.findMany({ where: { storeId: store.id }, orderBy: { createdAt: 'desc' }, take: 40 })]);
+  const N: Record<string, string> = { SALE: t('بيع', 'Sale'), REFUND: t('استرداد', 'Refund'), WITHDRAWAL: t('سحب', 'Withdrawal'), WITHDRAWAL_REVERSAL: t('إعادة مبلغ سحب', 'Withdrawal returned'), ADJUSTMENT: t('تسوية', 'Adjustment') };
+  return <><PageTitle title={t('المحفظة', 'Wallet')} /><div className="grid grid-cols-2 gap-3 lg:grid-cols-3"><Stat label={t('متاح للسحب', 'Available')} value={sar(w.available, l)} /><Stat label={t('معلّق', 'Pending')} value={sar(w.pending, l)} sub={t(`يصبح متاحًا بعد ${s.payoutHoldDays} أيام من البيع`, `Clears ${s.payoutHoldDays} days after a sale`)} /><Stat label={t('إجمالي المبيعات', 'Gross sales')} value={sar(w.gross, l)} /><Stat label={t('عمولة المنصة', 'Platform fee')} value={sar(w.commission, l)} /><Stat label={t('صافي مستحقاتك', 'Net earnings')} value={sar(w.net, l)} /><Stat label={t('ما حُوِّل إليك', 'Transferred')} value={sar(w.withdrawn, l)} /></div>
+    <Panel title={t('طلب سحب', 'Request a withdrawal')} className="mt-5"><ActionForm action={withdraw} reset className="flex flex-wrap items-end gap-3"><Field label={t('المبلغ (ر.س)', 'Amount (SAR)')} hint={`${t('أقل مبلغ', 'Minimum')} ${sar(s.minWithdrawal, l)} · ${t('يحوَّل إلى الحساب المنتهي بـ', 'To account ending')} ${store.ibanLast4}`}><input className="input num" name="amount" inputMode="decimal" dir="ltr" /></Field><div className="mb-7"><Submit disabled={w.available < s.minWithdrawal}>{t('طلب السحب', 'Withdraw')}</Submit></div></ActionForm></Panel>
+    {ws.length > 0 && <section className="mt-6"><h2 className="mb-3 text-lg">{t('سجل السحوبات', 'Withdrawals')}</h2><TableBox><thead><tr><th>{t('التاريخ', 'Date')}</th><th>{t('المبلغ', 'Amount')}</th><th>{t('الحالة', 'Status')}</th><th>{t('المرجع أو السبب', 'Reference or reason')}</th></tr></thead><tbody>{ws.map((x) => <tr key={x.id}><td className="num">{date(x.createdAt, l)}</td><td className="num font-semibold">{sar(x.amount, l)}</td><td><Status s={`W_${x.status}`} l={l} /></td><td>{x.reference ?? x.note ?? '—'}</td></tr>)}</tbody></TableBox></section>}
+    <section className="mt-6"><h2 className="mb-3 text-lg">{t('حركة الرصيد', 'Balance activity')}</h2><TableBox><thead><tr><th>{t('التاريخ', 'Date')}</th><th>{t('النوع', 'Type')}</th><th>{t('البيان', 'Details')}</th><th>{t('المبلغ', 'Amount')}</th><th>{t('متاح من', 'Available from')}</th></tr></thead><tbody>{led.length ? led.map((x) => <tr key={x.id}><td className="num whitespace-nowrap">{date(x.createdAt, l)}</td><td>{N[x.type]}</td><td className="min-w-44">{x.note ?? '—'}</td><td className={`num font-semibold whitespace-nowrap ${x.amount < 0 ? 'text-bad' : 'text-good'}`}>{x.amount > 0 ? '+' : '−'}{sar(Math.abs(x.amount), l)}</td><td className="num whitespace-nowrap">{date(x.availableAt, l)}</td></tr>) : <tr><td colSpan={5} className="text-center text-muted">{t('لا حركات بعد', 'No activity yet')}</td></tr>}</tbody></TableBox></section></>;
+}
