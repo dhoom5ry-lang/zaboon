@@ -8,6 +8,10 @@ def r(a,b,n=1):
 def cut(a,b,new=''):
     global s
     i=s.index(a); j=s.index(b,i); s=s[:i]+new+s[j:]
+# كلمة «زَبون» بخط ثمانية Serif Display Black ونون ممدودة (مسارات فقط)، ورمز الزاي كما هو
+cut('<symbol id="lg"','<symbol id="sy"',open('src/landing/wordmark.svg',encoding='utf8').read())
+r('.lo svg{width:168px;height:46px}','.lo svg{width:194px;height:46px}'); r('.lo svg{width:132px;height:36px}','.lo svg{width:152px;height:36px}')
+r('<svg width="128" height="35">','<svg width="148" height="35">'); r('<svg width="180" height="49"','<svg width="207" height="49"')
 # الرأس: وصف، أيقونات، والخط من خادمنا
 cut('<meta name="claude:search"','<meta name="viewport"','<meta name="description" content="بِع ملفاتك وأكوادك الرقمية من متجرك الخاص في زَبون. سمِّ متجرك وشوفه يتكوّن قدامك."><meta property="og:title" content="زَبون | بِع منتجاتك الرقمية"><meta property="og:image" content="/icon-512.png"><link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/apple-icon.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#2457E6">\n')
 AR='U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC'
