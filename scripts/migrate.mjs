@@ -6,7 +6,8 @@ import pg from 'pg';
 
 const url = process.env.DATABASE_URL;
 if (!url) { console.error('DATABASE_URL غير مضبوط'); process.exit(1); }
-const client = new pg.Client({ connectionString: url });
+// القفل والترحيل يحتاجان اتصالًا مباشرًا، لا عبر مجمّع الاتصالات في Neon
+const client = new pg.Client({ connectionString: url.replace('-pooler.', '.') });
 await client.connect();
 await client.query('SELECT pg_advisory_lock(72707369)');
 await client.query(`CREATE TABLE IF NOT EXISTS "_prisma_migrations" (

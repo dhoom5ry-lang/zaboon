@@ -104,7 +104,7 @@ async function demo() {
 }
 
 // قفل يمنع نسختين من الخادم من التعبئة في وقت واحد أثناء النشر
-const lock = new pg.Client({ connectionString: process.env.DATABASE_URL });
+const lock = new pg.Client({ connectionString: process.env.DATABASE_URL?.replace('-pooler.', '.') });
 await lock.connect();
 await lock.query('SELECT pg_advisory_lock(72707370)');
 await base();
