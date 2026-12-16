@@ -24,7 +24,7 @@ export const updateUser = action(async (fd, t) => {
   const op = id(fd, 'op');
   if (op === 'edit') {
     const mail = email(fd);
-    if (mail !== u!.email && (await db.user.findUnique({ where: { email: mail } }))) fail('البريد مستخدم لحساب آخر', 'Email already in use');
+    if (mail !== u!.email && (await db.user.findUnique({ where: { email: mail } }))) fail('البريد مستخدم لحساب آخر', 'Email already in use', 'email');
     await db.user.update({ where: { id: u!.id }, data: { name: text(fd, 'name', { min: 2, max: 60, ar: 'الاسم', en: 'Name' }), email: mail, ...(mail !== u!.email ? { emailVerifiedAt: null } : {}) } });
   } else {
     if (u!.id === me.id) fail('لا يمكنك تغيير صلاحيتك أو تعطيل حسابك', 'You cannot change your own role or disable yourself');
@@ -101,20 +101,20 @@ export const saveCategory = action(async (fd, t) => {
   if (op === 'delete') {
     if (await db.product.count({ where: { categoryId: cid } })) {
       const to = id(fd, 'moveTo');
-      if (!to || to === cid) fail('اختر تصنيفًا تُنقل إليه المنتجات قبل الحذف', 'Choose where to move its products first');
+      if (!to || to === cid) fail('اختر تصنيفًا تُنقل إليه المنتجات قبل الحذف', 'Choose where to move its products first', 'moveTo');
       await db.product.updateMany({ where: { categoryId: cid }, data: { categoryId: to } });
     }
     await db.category.delete({ where: { id: cid } });
   } else {
     const nameAr = text(fd, 'nameAr', { min: 2, max: 60, ar: 'الاسم بالعربية', en: 'Arabic name' }), nameEn = text(fd, 'nameEn', { min: 2, max: 60, ar: 'الاسم بالإنجليزية', en: 'English name' });
     const parentId = id(fd, 'parentId') || null;
-    if (parentId && parentId === cid) fail('لا يمكن أن يكون التصنيف أبًا لنفسه', 'A category cannot be its own parent');
-    if (parentId && cid && (await db.category.count({ where: { parentId: cid } }))) fail('انقل التصنيفات الفرعية أولًا', 'Move its subcategories first');
+    if (parentId && parentId === cid) fail('لا يمكن أن يكون التصنيف أبًا لنفسه', 'A category cannot be its own parent', 'parentId');
+    if (parentId && cid && (await db.category.count({ where: { parentId: cid } }))) fail('انقل التصنيفات الفرعية أولًا', 'Move its subcategories first', 'parentId');
     const data = { nameAr, nameEn, descriptionAr: text(fd, 'descriptionAr', { max: 160, ar: 'الوصف', en: 'Description' }), descriptionEn: text(fd, 'descriptionEn', { max: 160, ar: 'الوصف', en: 'Description' }), icon: id(fd, 'icon') || 'Package', cover: id(fd, 'cover') || 'misc', parentId, position: int(fd, 'position', 0, 999, 'الترتيب', 'Order'), active: bool(fd, 'active') };
     if (cid) await db.category.update({ where: { id: cid }, data });
     else {
       const slug = slugify(nameEn);
-      if (!slug || (await db.category.findUnique({ where: { slug } }))) fail('يوجد تصنيف بهذا الاسم الإنجليزي', 'A category with that English name exists');
+      if (!slug || (await db.category.findUnique({ where: { slug } }))) fail('يوجد تصنيف بهذا الاسم الإنجليزي', 'A category with that English name exists', 'nameEn');
       await db.category.create({ data: { ...data, slug } });
     }
   }
@@ -130,12 +130,12 @@ export const saveBanner = action(async (fd, t) => {
   else {
     const img = id(fd, 'imageId');
     const startsAt = when(fd, 'startsAt'), endsAt = when(fd, 'endsAt');
-    if (startsAt && endsAt && endsAt <= startsAt) fail('نهاية الظهور يجب أن تكون بعد بدايته', 'End must be after start');
+    if (startsAt && endsAt && endsAt <= startsAt) fail('نهاية الظهور يجب أن تكون بعد بدايته', 'End must be after start', 'endsAt');
     const data = {
       titleAr: text(fd, 'titleAr', { min: 3, max: 80, ar: 'العنوان', en: 'Title' }), titleEn: text(fd, 'titleEn', { min: 3, max: 80, ar: 'العنوان بالإنجليزية', en: 'English title' }),
       textAr: text(fd, 'textAr', { max: 200, ar: 'النص', en: 'Text' }), textEn: text(fd, 'textEn', { max: 200, ar: 'النص بالإنجليزية', en: 'English text' }),
       ctaAr: text(fd, 'ctaAr', { max: 30, ar: 'الزر', en: 'Button' }), ctaEn: text(fd, 'ctaEn', { max: 30, ar: 'الزر بالإنجليزية', en: 'English button' }),
-      href: link(id(fd, 'href') || '/explore'), theme: ['royal', 'ink', 'light'].includes(id(fd, 'theme')) ? id(fd, 'theme') : 'royal', scene: id(fd, 'scene') || 'market',
+      href: link(id(fd, 'href') || '/explore', 'href'), theme: ['royal', 'ink', 'light'].includes(id(fd, 'theme')) ? id(fd, 'theme') : 'royal', scene: id(fd, 'scene') || 'market',
       position: int(fd, 'position', 0, 99, 'الترتيب', 'Order'), active: bool(fd, 'active'), startsAt, endsAt,
       ...(img && (await ownReadyFile(img, me.id, 'SITE_IMAGE')) ? { imageId: img } : bool(fd, 'clearImage') ? { imageId: null } : {}),
     };
@@ -161,7 +161,7 @@ export const saveSection = action(async (fd, t) => {
     if (!TYPES.includes(type)) fail('نوع القسم غير معروف', 'Unknown section type');
     const slugs = id(fd, 'products').split(/\s+/).map((x) => decodeURIComponent(x.split('/product/').pop()!)).filter(Boolean);
     const picked = slugs.length ? await db.product.findMany({ where: { slug: { in: slugs } }, select: { id: true, slug: true } }) : [];
-    if (picked.length < slugs.length) fail('أحد روابط المنتجات غير صحيح', 'One of the product links is wrong');
+    if (picked.length < slugs.length) fail('أحد روابط المنتجات غير صحيح', 'One of the product links is wrong', 'products');
     const data = { type, titleAr: text(fd, 'titleAr', { min: 2, max: 80, ar: 'العنوان', en: 'Title' }), titleEn: text(fd, 'titleEn', { min: 2, max: 80, ar: 'العنوان بالإنجليزية', en: 'English title' }), subtitleAr: text(fd, 'subtitleAr', { max: 160, ar: 'الوصف', en: 'Subtitle' }), subtitleEn: text(fd, 'subtitleEn', { max: 160, ar: 'الوصف بالإنجليزية', en: 'English subtitle' }), startsAt: when(fd, 'startsAt'), endsAt: when(fd, 'endsAt'), config: { productIds: slugs.map((s) => picked.find((p) => p.slug === s)!.id), collection: id(fd, 'collection') || undefined } };
     if (sid) await db.homeSection.update({ where: { id: sid }, data }); else await db.homeSection.create({ data: { ...data, position: await db.homeSection.count() } });
   }
@@ -176,7 +176,7 @@ export const saveCollection = action(async (fd, t) => {
   else {
     const slugs = [...new Set(id(fd, 'products').split(/\s+/).map((x) => decodeURIComponent(x.split('/product/').pop()!)).filter(Boolean))];
     const ps = await db.product.findMany({ where: { slug: { in: slugs } } });
-    if (ps.length < slugs.length) fail('أحد روابط المنتجات غير صحيح', 'One of the product links is wrong');
+    if (ps.length < slugs.length) fail('أحد روابط المنتجات غير صحيح', 'One of the product links is wrong', 'products');
     const titleEn = text(fd, 'titleEn', { min: 2, max: 80, ar: 'العنوان بالإنجليزية', en: 'English title' });
     const data = { titleAr: text(fd, 'titleAr', { min: 2, max: 80, ar: 'العنوان', en: 'Title' }), titleEn, descriptionAr: text(fd, 'descriptionAr', { max: 300, ar: 'الوصف', en: 'Description' }), descriptionEn: text(fd, 'descriptionEn', { max: 300, ar: 'الوصف', en: 'Description' }), active: bool(fd, 'active') };
     const c = cid ? await db.collection.update({ where: { id: cid }, data }) : await db.collection.create({ data: { ...data, slug: slugify(titleEn) || randomToken(5) } });
@@ -214,8 +214,8 @@ export const saveAdminCoupon = action(async (fd, t) => {
   if (cid) { const c = await db.coupon.findUniqueOrThrow({ where: { id: cid } }); await db.coupon.update({ where: { id: cid }, data: { active: !c.active } }); }
   else {
     const code = text(fd, 'code', { min: 3, max: 24, ar: 'رمز الكوبون', en: 'Code' }).toUpperCase();
-    if (!/^[A-Z0-9_-]+$/.test(code)) fail('رمز الكوبون: أحرف إنجليزية وأرقام فقط', 'Code: letters and digits only');
-    if (await db.coupon.findUnique({ where: { code } })) fail('هذا الرمز مستخدم', 'That code is taken');
+    if (!/^[A-Z0-9_-]+$/.test(code)) fail('رمز الكوبون: أحرف إنجليزية وأرقام فقط', 'Code: letters and digits only', 'code');
+    if (await db.coupon.findUnique({ where: { code } })) fail('هذا الرمز مستخدم', 'That code is taken', 'code');
     const percent = id(fd, 'type') !== 'FIXED';
     await db.coupon.create({ data: { code, type: percent ? 'PERCENT' : 'FIXED', value: percent ? int(fd, 'value', 1, 100, 'قيمة الخصم', 'Value') : money(fd, 'value', 'قيمة الخصم', 'Value'), minSubtotal: optMoney(fd, 'min', 'الحد الأدنى', 'Minimum') ?? 0, maxUses: optInt(fd, 'maxUses', 1, 1000000, 'عدد الاستخدامات', 'Max uses'), oncePerUser: bool(fd, 'once'), startsAt: when(fd, 'startsAt'), endsAt: when(fd, 'endsAt'), campaign: text(fd, 'campaign', { max: 40, ar: 'الحملة', en: 'Campaign' }) || null } });
   }
@@ -257,7 +257,7 @@ export const savePlan = action(async (fd, t) => {
   const me = await requirePerm('settings');
   const pct = id(fd, 'commission').trim();
   const bps = pct ? Math.round(Number(pct) * 100) : null;
-  if (bps != null && !(bps >= 0 && bps <= 5000)) fail('العمولة بين 0 و50%', 'Commission must be 0 to 50%');
+  if (bps != null && !(bps >= 0 && bps <= 5000)) fail('العمولة بين 0 و50%', 'Commission must be 0 to 50%', 'commission');
   await db.plan.update({ where: { id: id(fd) }, data: { nameAr: text(fd, 'nameAr', { min: 2, max: 40, ar: 'الاسم', en: 'Name' }), nameEn: text(fd, 'nameEn', { min: 2, max: 40, ar: 'الاسم بالإنجليزية', en: 'English name' }), descriptionAr: text(fd, 'descriptionAr', { max: 200, ar: 'الوصف', en: 'Description' }), descriptionEn: text(fd, 'descriptionEn', { max: 200, ar: 'الوصف', en: 'Description' }), price: money(fd, 'price', 'السعر', 'Price'), maxProducts: optInt(fd, 'maxProducts', 1, 100000, 'عدد المنتجات', 'Products'), commissionBps: bps, advancedReports: bool(fd, 'advancedReports'), marketingTools: bool(fd, 'marketingTools'), promoted: bool(fd, 'promoted'), active: bool(fd, 'active') } });
   await audit(me, 'plan.update', id(fd));
   revalidatePath('/admin/plans');
@@ -273,8 +273,8 @@ export const savePage = action(async (fd, t) => {
 });
 export const saveSettings = action(async (fd, t) => {
   const me = await requirePerm('settings');
-  const pct = (k: string, ar: string, en: string, max: number) => { const n = Math.round(Number(id(fd, k)) * 100); if (!(n >= 0 && n <= max * 100)) fail(`${ar}: بين 0 و${max}%`, `${en}: 0 to ${max}%`); return n; };
-  const hex = (k: string) => { const v = id(fd, k); if (!/^#[0-9a-f]{6}$/i.test(v)) fail('لون غير صحيح', 'Invalid colour'); return v; };
+  const pct = (k: string, ar: string, en: string, max: number) => { const n = Math.round(Number(id(fd, k)) * 100); if (!(n >= 0 && n <= max * 100)) fail(`${ar}: بين 0 و${max}%`, `${en}: 0 to ${max}%`, k); return n; };
+  const hex = (k: string) => { const v = id(fd, k); if (!/^#[0-9a-f]{6}$/i.test(v)) fail('لون غير صحيح', 'Invalid colour', k); return v; };
   const str = (k: string, max = 160) => text(fd, k, { max, ar: k, en: k });
   const logo = id(fd, 'logoFileId');
   const cur = await getSettings();
@@ -286,7 +286,7 @@ export const saveSettings = action(async (fd, t) => {
     supportEmail: id(fd, 'supportEmail') ? email(fd, 'supportEmail') : '', x: str('x', 40), instagram: str('instagram', 40), tiktok: str('tiktok', 40), youtube: str('youtube', 40),
     freePlanMaxProducts: int(fd, 'freePlanMaxProducts', 1, 1000, 'منتجات الباقة المجانية', 'Free plan products'), referralReward: money(fd, 'referralReward', 'مكافأة الإحالة', 'Referral reward'), emailNotifications: bool(fd, 'emailNotifications'), maintenance: bool(fd, 'maintenance'),
   };
-  if (next.vatEnabled && !/^3\d{13}3$/.test(next.vatNumber)) fail('أدخل رقمًا ضريبيًا صحيحًا من 15 رقمًا قبل تفعيل الضريبة', 'Enter a valid 15 digit VAT number before turning VAT on');
+  if (next.vatEnabled && !/^3\d{13}3$/.test(next.vatNumber)) fail('أدخل رقمًا ضريبيًا صحيحًا من 15 رقمًا قبل تفعيل الضريبة', 'Enter a valid 15 digit VAT number before turning VAT on', 'vatNumber');
   const changed = (Object.keys(defaults) as (keyof typeof defaults)[]).filter((k) => cur[k] !== next[k]);
   await db.$transaction(changed.map((key) => db.setting.upsert({ where: { key }, create: { key, value: next[key] as Prisma.InputJsonValue }, update: { value: next[key] as Prisma.InputJsonValue } })));
   await audit(me, 'settings.update', undefined, Object.fromEntries(changed.map((k) => [k, { from: cur[k], to: next[k] }])));
@@ -295,7 +295,7 @@ export const saveSettings = action(async (fd, t) => {
 });
 export const purge = action(async (fd) => {
   const me = await requirePerm('settings');
-  if (id(fd, 'confirm').trim() !== 'حذف' && id(fd, 'confirm').trim().toLowerCase() !== 'delete') fail('اكتب كلمة «حذف» للتأكيد', 'Type "delete" to confirm');
+  if (id(fd, 'confirm').trim() !== 'حذف' && id(fd, 'confirm').trim().toLowerCase() !== 'delete') fail('اكتب كلمة «حذف» للتأكيد', 'Type "delete" to confirm', 'confirm');
   await purgeDemo();
   await audit(me, 'demo.purge');
   revalidatePath('/', 'layout');

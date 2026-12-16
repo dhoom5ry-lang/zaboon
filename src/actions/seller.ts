@@ -2,7 +2,7 @@
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
-import { action, bool, fail, id, int, lines, money, optInt, optMoney, text, when } from '@/lib/form';
+import { action, bool, checkAll, fail, id, int, lines, money, optInt, optMoney, text, when } from '@/lib/form';
 import { audit, requireSeller, requireUser } from '@/lib/auth';
 import { encrypt, validSaudiIban } from '@/lib/crypto';
 import { ownReadyFile } from '@/lib/storage';
@@ -28,19 +28,24 @@ async function freeSlug(base: string, model: 'store' | 'product', selfId?: strin
 export const applySeller = action(async (fd, t) => {
   const u = await requireUser('/seller/apply');
   if (u.store && u.store.status !== 'REJECTED') fail('لديك طلب سابق', 'You already applied');
-  const name = text(fd, 'name', { min: 2, max: 50, ar: 'اسم المتجر', en: 'Store name' });
+  const f = {
+    name: () => text(fd, 'name', { min: 2, max: 50, ar: 'اسم المتجر', en: 'Store name' }),
+    description: () => text(fd, 'description', { max: 600, ar: 'وصف المتجر', en: 'Store description' }),
+    legalName: () => text(fd, 'legalName', { min: 4, max: 100, ar: 'الاسم النظامي', en: 'Legal name' }),
+    phone: () => text(fd, 'phone', { min: 9, max: 20, ar: 'الجوال', en: 'Phone' }),
+    ibanName: () => text(fd, 'ibanName', { min: 4, max: 100, ar: 'اسم صاحب الحساب', en: 'Account holder' }),
+  };
   const entityType = ['individual', 'freelance', 'company'].includes(id(fd, 'entityType')) ? id(fd, 'entityType') : 'individual';
   const registrationNo = text(fd, 'registrationNo', { max: 40, ar: 'رقم السجل أو الوثيقة', en: 'Registration number' });
-  if (entityType !== 'individual' && registrationNo.length < 6) fail('أدخل رقم السجل التجاري أو وثيقة العمل الحر', 'Enter your commercial registration or freelance document number');
   const iban = id(fd, 'iban').replace(/\s/g, '').toUpperCase();
-  if (!validSaudiIban(iban)) fail('رقم الآيبان غير صحيح. يبدأ بـ SA ويتبعه 22 رقمًا.', 'Invalid IBAN. It starts with SA followed by 22 digits.');
-  if (!bool(fd, 'terms')) fail('وافق على اتفاقية البائعين للمتابعة', 'Accept the seller agreement to continue');
-  const phone = text(fd, 'phone', { min: 9, max: 20, ar: 'الجوال', en: 'Phone' });
+  checkAll(...Object.values(f), () => entityType === 'individual' || registrationNo.length >= 6 || fail('أدخل رقم السجل التجاري أو وثيقة العمل الحر', 'Enter your commercial registration or freelance document number', 'registrationNo'),
+    () => validSaudiIban(iban) || fail('رقم الآيبان غير صحيح. يبدأ بـ SA ويتبعه 22 رقمًا.', 'Invalid IBAN. It starts with SA followed by 22 digits.', 'iban'),
+    () => bool(fd, 'terms') || fail('وافق على اتفاقية البائعين للمتابعة', 'Accept the seller agreement to continue', 'terms'));
+  const name = f.name(), phone = f.phone();
   const data = {
     name, slug: await freeSlug(id(fd, 'slug') || name, 'store', u.store?.id), entityType, registrationNo: registrationNo || null, phone,
-    description: text(fd, 'description', { max: 600, ar: 'وصف المتجر', en: 'Store description' }),
-    legalName: text(fd, 'legalName', { min: 4, max: 100, ar: 'الاسم النظامي', en: 'Legal name' }),
-    ibanEncrypted: encrypt(iban), ibanLast4: iban.slice(-4), ibanName: text(fd, 'ibanName', { min: 4, max: 100, ar: 'اسم صاحب الحساب', en: 'Account holder' }),
+    description: f.description(), legalName: f.legalName(),
+    ibanEncrypted: encrypt(iban), ibanLast4: iban.slice(-4), ibanName: f.ibanName(),
     termsAcceptedAt: new Date(), status: 'PENDING' as const, rejectReason: null,
   };
   if (u.store) await db.store.update({ where: { id: u.store.id }, data }); else await db.store.create({ data: { ...data, ownerId: u.id } });
@@ -63,32 +68,32 @@ export const saveProduct = action(async (fd, t) => {
   if (pid && !old) fail('المنتج غير موجود', 'Product not found');
   if (!old) await checkLimit(store);
   const cat = await db.category.findFirst({ where: { id: id(fd, 'categoryId'), active: true } });
-  if (!cat) fail('اختر التصنيف', 'Choose a category');
   const kind = id(fd, 'kind') === 'BUNDLE' ? 'BUNDLE' as const : 'SINGLE' as const;
   const delivery = kind === 'SINGLE' && id(fd, 'delivery') === 'CODE' ? 'CODE' as const : 'FILE' as const;
-  if (old && old.delivery !== delivery && ((await db.productFile.count({ where: { productId: old.id } })) || (await db.productCode.count({ where: { productId: old.id } })) || old.salesCount)) fail('لا يمكن تغيير طريقة التسليم بعد رفع الملفات أو الأكواد. أنشئ منتجًا جديدًا.', 'Delivery type cannot change once files or codes exist. Create a new product.');
-  const price = money(fd, 'price', 'السعر', 'Price');
-  const salePrice = optMoney(fd, 'salePrice', 'سعر العرض', 'Sale price');
-  if (price > 0 && price < 500) fail('أقل سعر 5 ريالات، أو 0 لمنتج مجاني', 'Minimum price is SAR 5, or 0 for free');
-  if (salePrice != null && salePrice >= price) fail('سعر العرض يجب أن يكون أقل من السعر الأساسي', 'Sale price must be below the regular price');
+  if (old && old.delivery !== delivery && ((await db.productFile.count({ where: { productId: old.id } })) || (await db.productCode.count({ where: { productId: old.id } })) || old.salesCount)) fail('لا يمكن تغيير طريقة التسليم بعد رفع الملفات أو الأكواد. أنشئ منتجًا جديدًا.', 'Delivery type cannot change once files or codes exist. Create a new product.', 'delivery');
+  const f = {
+    title: () => text(fd, 'title', { min: 4, max: 90, ar: 'اسم المنتج', en: 'Title' }), titleEn: () => text(fd, 'titleEn', { max: 90, ar: 'الاسم بالإنجليزية', en: 'English title' }) || null,
+    summary: () => text(fd, 'summary', { min: 10, max: 180, ar: 'الوصف المختصر', en: 'Short description' }), description: () => text(fd, 'description', { min: 30, max: 8000, ar: 'الوصف التفصيلي', en: 'Description' }),
+    price: () => { const v = money(fd, 'price', 'السعر', 'Price'); return v > 0 && v < 500 ? fail('أقل سعر 5 ريالات، أو 0 لمنتج مجاني', 'Minimum price is SAR 5, or 0 for free', 'price') : v; },
+    salePrice: () => optMoney(fd, 'salePrice', 'سعر العرض', 'Sale price'),
+    requirements: () => text(fd, 'requirements', { max: 1000, ar: 'متطلبات الاستخدام', en: 'Requirements' }), licenseNotes: () => text(fd, 'licenseNotes', { max: 1000, ar: 'تفاصيل الترخيص', en: 'License notes' }),
+    downloadLimit: () => optInt(fd, 'downloadLimit', 1, 1000, 'حد التحميل', 'Download limit'),
+    videoUrl: () => { const v = text(fd, 'videoUrl', { max: 200, ar: 'رابط الفيديو', en: 'Video link' }); return v && !VIDEO.test(v) ? fail('رابط الفيديو يجب أن يكون من YouTube أو Vimeo', 'Video must be a YouTube or Vimeo link', 'videoUrl') : v; },
+  };
+  const bundle = kind === 'BUNDLE' ? (await db.product.findMany({ where: { id: { in: fd.getAll('bundle').map(String) }, storeId: store.id, status: 'APPROVED', kind: 'SINGLE', delivery: 'FILE' }, select: { id: true } })).map((b) => b.id) : [];
+  checkAll(...Object.values(f), () => cat || fail('اختر التصنيف', 'Choose a category', 'categoryId'), () => kind === 'SINGLE' || bundle.length >= 2 || fail('اختر منتجين على الأقل للباقة', 'Pick at least two products for the bundle', 'bundle'));
+  const price = f.price(), salePrice = f.salePrice(), videoUrl = f.videoUrl();
+  if (salePrice != null && salePrice >= price) fail('سعر العرض يجب أن يكون أقل من السعر الأساسي', 'Sale price must be below the regular price', 'salePrice');
   const saleStartsAt = salePrice != null ? when(fd, 'saleStartsAt') : null, saleEndsAt = salePrice != null ? when(fd, 'saleEndsAt') : null;
-  if (saleStartsAt && saleEndsAt && saleEndsAt <= saleStartsAt) fail('نهاية العرض يجب أن تكون بعد بدايته', 'The sale must end after it starts');
-  const videoUrl = text(fd, 'videoUrl', { max: 200, ar: 'رابط الفيديو', en: 'Video link' });
-  if (videoUrl && !VIDEO.test(videoUrl)) fail('رابط الفيديو يجب أن يكون من YouTube أو Vimeo', 'Video must be a YouTube or Vimeo link');
+  if (saleStartsAt && saleEndsAt && saleEndsAt <= saleStartsAt) fail('نهاية العرض يجب أن تكون بعد بدايته', 'The sale must end after it starts', 'saleEndsAt');
   const core = {
     delivery,
-    title: text(fd, 'title', { min: 4, max: 90, ar: 'اسم المنتج', en: 'Title' }), titleEn: text(fd, 'titleEn', { max: 90, ar: 'الاسم بالإنجليزية', en: 'English title' }) || null,
-    summary: text(fd, 'summary', { min: 10, max: 180, ar: 'الوصف المختصر', en: 'Short description' }), description: text(fd, 'description', { min: 30, max: 8000, ar: 'الوصف التفصيلي', en: 'Description' }),
-    categoryId: cat!.id, kind, includes: lines(fd, 'includes'), requirements: text(fd, 'requirements', { max: 1000, ar: 'متطلبات الاستخدام', en: 'Requirements' }), software: lines(fd, 'software', 8),
-    license: ['personal', 'commercial', 'extended'].includes(id(fd, 'license')) ? id(fd, 'license') : 'personal', licenseNotes: text(fd, 'licenseNotes', { max: 1000, ar: 'تفاصيل الترخيص', en: 'License notes' }),
+    title: f.title(), titleEn: f.titleEn(), summary: f.summary(), description: f.description(),
+    categoryId: cat!.id, kind, includes: lines(fd, 'includes'), requirements: f.requirements(), software: lines(fd, 'software', 8),
+    license: ['personal', 'commercial', 'extended'].includes(id(fd, 'license')) ? id(fd, 'license') : 'personal', licenseNotes: f.licenseNotes(),
     audiences: fd.getAll('audiences').map(String).filter((a) => ['owners', 'designers', 'creators', 'students', 'developers', 'marketers', 'stores'].includes(a)), videoUrl: videoUrl || null,
   };
-  const rest = { price, salePrice, saleStartsAt, saleEndsAt, downloadLimit: optInt(fd, 'downloadLimit', 1, 1000, 'حد التحميل', 'Download limit'), includeUpdates: bool(fd, 'includeUpdates'), watermark: bool(fd, 'watermark') };
-  let bundle: string[] = [];
-  if (kind === 'BUNDLE') {
-    bundle = (await db.product.findMany({ where: { id: { in: fd.getAll('bundle').map(String) }, storeId: store.id, status: 'APPROVED', kind: 'SINGLE', delivery: 'FILE' }, select: { id: true } })).map((b) => b.id);
-    if (bundle.length < 2) fail('اختر منتجين منشورين على الأقل للباقة', 'Pick at least two published products for the bundle');
-  }
+  const rest = { price, salePrice, saleStartsAt, saleEndsAt, downloadLimit: f.downloadLimit(), includeUpdates: bool(fd, 'includeUpdates'), watermark: bool(fd, 'watermark') };
   const fileTypes = delivery === 'CODE' ? ['CODE'] : (old?.fileTypes ?? []).filter((x) => x !== 'CODE');
   const searchText = searchTextOf({ ...core, fileTypes }, store.name, cat!);
   const changed = !!old && (['title', 'summary', 'description', 'categoryId', 'license', 'videoUrl'] as const).some((k) => old[k] !== core[k]);
@@ -168,11 +173,11 @@ export const pasteCodes = action(async (fd, t) => {
   const { p } = await mine(id(fd));
   if (p.delivery !== 'CODE') fail('هذا المنتج يُسلَّم كملف', 'This product is delivered as a file');
   const raw = String(fd.get('codes') ?? '');
-  if (raw.length > 1_000_000) fail('النص طويل جدًا. أضف الأكواد على دفعات.', 'Too much text. Add codes in batches.');
+  if (raw.length > 1_000_000) fail('النص طويل جدًا. أضف الأكواد على دفعات.', 'Too much text. Add codes in batches.', 'codes');
   const values = raw.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
-  if (!values.length) fail('الصق كودًا واحدًا على الأقل، كل كود في سطر', 'Paste at least one code, one per line');
-  if (values.length > 5000) fail('الحد 5000 كود في المرة الواحدة', 'At most 5000 codes at a time');
-  if (values.some((v) => v.length > 300)) fail('أحد الأسطر أطول من 300 حرف. تأكد أن كل كود في سطر.', 'A line is over 300 characters. Put one code per line.');
+  if (!values.length) fail('الصق كودًا واحدًا على الأقل، كل كود في سطر', 'Paste at least one code, one per line', 'codes');
+  if (values.length > 5000) fail('الحد 5000 كود في المرة الواحدة', 'At most 5000 codes at a time', 'codes');
+  if (values.some((v) => v.length > 300)) fail('أحد الأسطر أطول من 300 حرف. تأكد أن كل كود في سطر.', 'A line is over 300 characters. Put one code per line.', 'codes');
   const r = await addCodes(p, values);
   revalidatePath(`/seller/products/${p.id}`);
   return { ok: [t(`أُضيف ${r.added} كود`, `${r.added} codes added`), r.skipped ? t(`وتُجوهل ${r.skipped} مكرر`, `${r.skipped} duplicates skipped`) : '', r.delivered ? t(`وسُلّم ${r.delivered} لزبائن ينتظرون`, `${r.delivered} delivered to waiting buyers`) : ''].filter(Boolean).join('، ') };
@@ -225,7 +230,7 @@ export const saveStore = action(async (fd, t) => {
   const socials: Record<string, string> = {};
   for (const k of ['x', 'instagram', 'tiktok', 'youtube', 'behance']) {
     const v = id(fd, k).trim().replace(/^@/, '');
-    if (v) { if (!/^[\w.-]{2,40}$/.test(v)) fail(`${k}: اكتب اسم الحساب فقط دون رابط`, `${k}: enter the handle only`); socials[k] = v; }
+    if (v) { if (!/^[\w.-]{2,40}$/.test(v)) fail(`${k}: اكتب اسم الحساب فقط دون رابط`, `${k}: enter the handle only`, k); socials[k] = v; }
   }
   const accent = id(fd, 'accent');
   const img = async (k: string) => { const v = id(fd, k); return v && (await ownReadyFile(v, user.id, 'STORE_IMAGE')) ? v : undefined; };
@@ -237,8 +242,8 @@ export const saveCoupon = action(async (fd, t) => {
   const { store } = await requireSeller();
   if (!(await planOf(store))?.marketingTools) fail('الكوبونات متاحة في الباقة الاحترافية والمميزة', 'Coupons are part of the Pro and Premium plans');
   const code = text(fd, 'code', { min: 3, max: 24, ar: 'رمز الكوبون', en: 'Code' }).toUpperCase();
-  if (!/^[A-Z0-9_-]+$/.test(code)) fail('رمز الكوبون: أحرف إنجليزية وأرقام فقط', 'Code: letters and digits only');
-  if (await db.coupon.findUnique({ where: { code } })) fail('هذا الرمز مستخدم. اختر رمزًا آخر.', 'That code is taken');
+  if (!/^[A-Z0-9_-]+$/.test(code)) fail('رمز الكوبون: أحرف إنجليزية وأرقام فقط', 'Code: letters and digits only', 'code');
+  if (await db.coupon.findUnique({ where: { code } })) fail('هذا الرمز مستخدم. اختر رمزًا آخر.', 'That code is taken', 'code');
   const percent = id(fd, 'type') !== 'FIXED';
   const ids = fd.getAll('products').map(String);
   const own = ids.length ? (await db.product.findMany({ where: { id: { in: ids }, storeId: store.id }, select: { id: true } })).map((p) => p.id) : [];
@@ -256,7 +261,7 @@ export const withdraw = action(async (fd, t) => {
   const { user, store } = await requireSeller();
   const amount = money(fd, 'amount', 'المبلغ', 'Amount');
   const r = await requestWithdrawal(store.id, amount);
-  if ('error' in r) { const s = await getSettings(); if (r.error === 'min') fail(`أقل مبلغ للسحب ${sar(s.minWithdrawal, 'ar')}`, `Minimum withdrawal is ${sar(s.minWithdrawal, 'en')}`); else fail('المبلغ أكبر من رصيدك المتاح للسحب', 'That is more than your available balance'); }
+  if ('error' in r) { const s = await getSettings(); if (r.error === 'min') fail(`أقل مبلغ للسحب ${sar(s.minWithdrawal, 'ar')}`, `Minimum withdrawal is ${sar(s.minWithdrawal, 'en')}`, 'amount'); else fail('المبلغ أكبر من رصيدك المتاح للسحب', 'That is more than your available balance', 'amount'); }
   await audit(user, 'withdrawal.request', store.id, { amount });
   await notifyStaff(['FINANCE'], { type: 'withdrawal', ar: `طلب سحب ${sar(amount, 'ar')} من ${store.name}`, en: `${store.name} requested ${sar(amount, 'en')}`, href: '/admin/withdrawals' });
   revalidatePath('/seller/wallet');

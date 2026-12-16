@@ -59,14 +59,14 @@ export const applyCoupon = action(async (fd) => {
   if (!(await rateLimit(`coupon:${await clientIp()}`, 30, 600))) fail('محاولات كثيرة. انتظر قليلًا.', 'Too many attempts. Wait a moment.');
   const code = text(fd, 'code', { min: 2, max: 40, ar: 'الكوبون', en: 'Coupon' }).toUpperCase();
   const q = await quote(await cartProducts(await cartKey()), code, (await getUser())?.id ?? null);
-  if (q.couponError) { const [ar, en] = COUPON_MSG[q.couponError]; fail(q.couponMin ? `${ar} (${sar(q.couponMin, 'ar')})` : ar, q.couponMin ? `${en} (${sar(q.couponMin, 'en')})` : en); }
+  if (q.couponError) { const [ar, en] = COUPON_MSG[q.couponError]; fail(q.couponMin ? `${ar} (${sar(q.couponMin, 'ar')})` : ar, q.couponMin ? `${en} (${sar(q.couponMin, 'en')})` : en, 'code'); }
   redirect(`/cart?coupon=${encodeURIComponent(code)}`);
 });
 
 export const placeOrder = action(async (fd, t) => {
   const u = await requireUser('/cart');
   if (!(await rateLimit(`order:${u.id}`, 20, 3600))) fail('طلبات كثيرة خلال وقت قصير.', 'Too many orders in a short time.');
-  if (!bool(fd, 'consent')) fail('وافق على بدء توفير المحتوى الرقمي فورًا لإتمام الشراء', 'Agree to immediate digital delivery to complete the purchase');
+  if (!bool(fd, 'consent')) fail('وافق على بدء توفير المحتوى الرقمي فورًا لإتمام الشراء', 'Agree to immediate digital delivery to complete the purchase', 'consent');
   const key = id(fd, 'key');
   if (!/^[\w-]{20,60}$/.test(key)) fail('حدّث الصفحة ثم أعد المحاولة', 'Refresh the page and try again');
   const r = await checkout(u, await cartKey(), id(fd, 'coupon') || null, key, t('أوافق على توفير المحتوى الرقمي فور الدفع، وأعلم أن حق فسخ العقد يسقط بعد ذلك ما لم يكن المنتج معيبًا أو مخالفًا لوصفه.', 'I agree to delivery of the digital content right after payment, and I understand the right to withdraw ends then unless the product is defective or not as described.'), await visitSource());
@@ -154,7 +154,7 @@ export const reportProduct = action(async (fd, t) => {
   const raw = id(fd, 'product').trim();
   const slug = decodeURIComponent(raw.split('/product/').pop()!.split(/[?#]/)[0]);
   const p = await db.product.findUnique({ where: { slug } });
-  if (!p) fail('لم نجد منتجًا بهذا الرابط', 'No product matches that link');
+  if (!p) fail('لم نجد منتجًا بهذا الرابط', 'No product matches that link', 'product');
   await db.productReport.create({ data: { productId: p!.id, email: email(fd), reason: text(fd, 'reason', { min: 2, max: 60, ar: 'السبب', en: 'Reason' }), details: text(fd, 'details', { min: 10, max: 3000, ar: 'التفاصيل', en: 'Details' }) } });
   await notifyStaff(['MODERATOR'], { type: 'report', ar: `بلاغ على منتج: ${p!.title}`, en: `Product reported: ${p!.title}`, href: '/admin/reports' });
   return { ok: t('وصل بلاغك. سنراجعه ونراسلك على بريدك.', 'Report received. We will review it and email you.') };
@@ -164,7 +164,7 @@ export const openTicket = action(async (fd, t) => {
   const u = await getUser();
   if (!(await rateLimit(`ticket:${u?.id ?? (await clientIp())}`, 6, 3600))) fail('رسائل كثيرة. حاول لاحقًا.', 'Too many messages. Try later.');
   const orderId = id(fd, 'orderId') || null;
-  if (orderId && !(u && (await db.order.findFirst({ where: { id: orderId, userId: u.id } })))) fail('طلب غير معروف', 'Unknown order');
+  if (orderId && !(u && (await db.order.findFirst({ where: { id: orderId, userId: u.id } })))) fail('طلب غير معروف', 'Unknown order', 'orderId');
   const kind = orderId ? 'DISPUTE' : u ? 'SUPPORT' : 'CONTACT';
   const k = await db.ticket.create({ data: { kind, userId: u?.id, email: u?.email ?? email(fd), orderId, subject: text(fd, 'subject', { min: 3, max: 120, ar: 'الموضوع', en: 'Subject' }), messages: { create: { body: text(fd, 'body', { min: 10, max: 4000, ar: 'الرسالة', en: 'Message' }) } } } });
   await notifyStaff(['SUPPORT', ...(orderId ? ['FINANCE' as const] : [])], { type: 'ticket', ar: orderId ? `نزاع جديد رقم ${k.number}` : `تذكرة جديدة رقم ${k.number}`, en: `New ticket #${k.number}`, href: `/admin/tickets/${k.id}` });
@@ -182,7 +182,7 @@ export const replyTicket = action(async (fd) => {
 export const subscribe = action(async (fd, t) => {
   if (!(await rateLimit(`news:${await clientIp()}`, 5, 3600))) fail('حاول لاحقًا', 'Try later');
   const mail = email(fd);
-  if (!bool(fd, 'consent')) fail('وافق على استلام الرسائل التسويقية أولًا', 'Agree to receive marketing email first');
+  if (!bool(fd, 'consent')) fail('وافق على استلام الرسائل التسويقية أولًا', 'Agree to receive marketing email first', 'consent');
   await db.newsletterSubscriber.upsert({ where: { email: mail }, create: { email: mail, token: randomToken() }, update: { unsubscribedAt: null, consentAt: new Date() } });
   return { ok: t('اشتركت في النشرة. تستطيع إلغاءها من أي رسالة.', 'You are subscribed. Unsubscribe from any email.') };
 });

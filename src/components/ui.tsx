@@ -1,3 +1,4 @@
+import { FieldError } from './field-error';
 import Link from 'next/link';
 import { BadgeCheck, ChevronLeft, Star } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -61,10 +62,10 @@ export function Empty({ icon = 'Package', title, text, children }: { icon?: stri
   return <div className="card flex flex-col items-center px-6 py-14 text-center"><span className="grid size-14 place-items-center rounded-2xl bg-tint text-primary"><Icon name={icon} size={26} /></span><h2 className="mt-4 text-lg">{title}</h2>{text && <p className="mt-1 max-w-md text-[15px] text-muted">{text}</p>}{children && <div className="mt-5 flex flex-wrap justify-center gap-2">{children}</div>}</div>;
 }
 export function Field({ label, hint, children, className = '' }: { label: string; hint?: string; children: ReactNode; className?: string }) {
-  return <label className={`block ${className}`}><span className="label">{label}</span>{children}{hint && <span className="hint block">{hint}</span>}</label>;
+  return <label className={`block ${className}`}><span className="label">{label}</span>{children}<FieldError />{hint && <span className="hint block">{hint}</span>}</label>;
 }
 export function Toggle({ name, label, on, hint }: { name: string; label: ReactNode; on?: boolean; hint?: string }) {
-  return <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1.5"><input type="checkbox" name={name} defaultChecked={on} className="mt-1 size-5 shrink-0 accent-[var(--color-primary)]" /><span className="text-[15px]">{label}{hint && <span className="hint block">{hint}</span>}</span></label>;
+  return <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1.5"><input type="checkbox" name={name} defaultChecked={on} className="mt-1 size-5 shrink-0 accent-[var(--color-primary)]" /><span className="text-[15px]">{label}{hint && <span className="hint block">{hint}</span>}<FieldError name={name} /></span></label>;
 }
 export const Stat = ({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) => <div className="card p-4 sm:p-5"><p className="text-[13px] text-muted">{label}</p><p className="num mt-1 font-display text-xl font-semibold text-ink sm:text-2xl">{value}</p>{sub && <div className="mt-1 text-[13px] text-muted">{sub}</div>}</div>;
 export const Panel = ({ title, children, action, className = '' }: { title?: string; children: ReactNode; action?: ReactNode; className?: string }) => <section className={`card p-5 sm:p-6 ${className}`}>{(title || action) && <div className="mb-4 flex items-center justify-between gap-3">{title && <h2 className="text-lg">{title}</h2>}{action}</div>}{children}</section>;

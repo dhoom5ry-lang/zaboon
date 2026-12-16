@@ -1,10 +1,11 @@
 'use client';
-import { createContext, useActionState, useContext, useEffect, useRef, useState, useTransition, startTransition, type ReactNode } from 'react';
+import { createContext, useActionState, useContext, useEffect, useRef, useState, useTransition, startTransition, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check, ChevronLeft, ChevronRight, CircleAlert, Heart, LoaderCircle, Share2, ShoppingCart, Star, UploadCloud, X } from 'lucide-react';
 import type { Locale } from '@/lib/format';
 import type { State } from '@/lib/form';
+import { FieldErrors, markErrors } from './field-error';
 import { buyNow, cartAdd, revealCode, toggleFavorite, toggleFollow } from '@/actions/shop';
 
 const Ctx = createContext<Locale>('ar');
@@ -48,16 +49,33 @@ export function ActionForm({ action, children, className, reset, confirm, inline
     if (r && !r.error && reset) ref.current?.reset();
     return r;
   }, null);
+  // ينتقل إلى أول حقل خاطئ ويلوّنه، ويختفي اللون حالما يعدّله المستخدم
+  const [errors, setErrors] = useState<Record<string, string>>({}), alert = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!ref.current || !state) return;
+    const fields = state.error ? state.fields ?? {} : {}, first = markErrors(ref.current, fields)[0];
+    setErrors(fields);
+    if (!state.error) return;
+    const to = first ?? alert.current, smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    to?.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
+    if (first) (first.matches('input,select,textarea') ? first : first.querySelector<HTMLElement>('input,select,textarea'))?.focus({ preventScroll: true });
+  }, [state]);
+  const fixed = (e: FormEvent<HTMLFormElement>) => {
+    const name = (e.target as HTMLInputElement).name;
+    if (!name || !errors[name]) return;
+    const rest = { ...errors }; delete rest[name];
+    markErrors(e.currentTarget, rest); setErrors(rest);
+  };
   const [ask, setAsk] = useState<FormData | null>(null);
   const go = (fd: FormData) => startTransition(() => run(fd));
   return (
-    <form ref={ref} className={className} aria-busy={pending} data-pending={pending || undefined} noValidate onSubmit={(e) => {
+    <form ref={ref} className={className} aria-busy={pending} data-pending={pending || undefined} noValidate onInput={fixed} onSubmit={(e) => {
       e.preventDefault();
       const fd = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
       if (confirm) setAsk(fd); else go(fd);
     }}>
-      <Pending value={pending}>{children}</Pending>
-      {state?.error && !inline && <p role="alert" className="mt-3 flex items-start gap-2 rounded-xl bg-bad/8 px-3.5 py-2.5 text-sm text-bad"><CircleAlert size={18} className="mt-0.5 shrink-0" />{state.error}</p>}
+      <FieldErrors value={errors}><Pending value={pending}>{children}</Pending></FieldErrors>
+      {state?.error && !inline && <p ref={alert} role="alert" className="mt-3 flex items-start gap-2 rounded-xl bg-bad/8 px-3.5 py-2.5 text-sm text-bad"><CircleAlert size={18} className="mt-0.5 shrink-0" />{state.error}</p>}
       {ask && (
         <div className="fixed inset-0 z-[80] grid place-items-center bg-ink/40 p-4" onClick={() => setAsk(null)}>
           <div role="alertdialog" aria-modal="true" className="card rise w-full max-w-sm p-6 whitespace-normal" onClick={(e) => e.stopPropagation()}>

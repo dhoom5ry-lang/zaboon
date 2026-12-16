@@ -47,6 +47,13 @@ with sync_playwright() as pw:
     login(a, *ADMIN); a.goto('/admin/sellers?tab=PENDING'); a.locator('li.card').filter(has_text=f'سارة {T}').get_by_role('button', name='موافقة').click(); a.get_by_text('نُفّذ القرار').first.wait_for(); check('4 موافقة المدير', sql(f"select status from \"Store\" where slug='sarah-{T}'") == 'APPROVED')
 
     print('5-8 المنتج')
+    bad_names = lambda p: p.evaluate("[...document.querySelectorAll('main form [aria-invalid=true]')].map(e => e.name || e.dataset.field)")
+    s.goto('/seller/products/new'); submit(s, 'حفظ ومتابعة'); s.locator('[aria-invalid=true]').first.wait_for(); s.wait_for_timeout(900)
+    check('الأخطاء تظهر معًا على حقولها', bad_names(s) == ['title', 'categoryId', 'summary', 'description', 'price'], bad_names(s))
+    box = s.locator('input[name=title]').bounding_box(); check('ينتقل إلى أول حقل خاطئ', s.evaluate('document.activeElement.name') == 'title' and 100 < box['y'] < 800, box)
+    check('الرسالة تحت الحقل', s.locator('label:has(input[name=title]) .field-error').inner_text() == 'اسم المنتج: هذا الحقل مطلوب')
+    s.screenshot(path='/tmp/err1.png'); s.fill('input[name=title]', 'اسم جديد'); check('اللون يختفي عند التعديل', 'title' not in bad_names(s) and len(bad_names(s)) == 4)
+    check('الباقة مقفلة مع شرح قبل نشر منتجين', s.locator('input[value=BUNDLE]').is_disabled() and s.get_by_text('الباقة تجمع منتجين أو أكثر').is_visible())
     s.goto('/seller/products/new'); s.fill('input[name=title]', title); s.select_option('select[name=categoryId]', label='قوالب Excel'); s.fill('input[name=summary]', 'منتج للتحقق من رحلة الشراء كاملة'); s.fill('textarea[name=description]', 'وصف تفصيلي كافٍ لمنتج الاختبار الشامل في المنصة.'); s.fill('input[name=price]', '٥٠'); submit(s, 'حفظ ومتابعة'); s.wait_for_url(re.compile(r'/seller/products/c\w+\?new=1'))
     pid = re.search(r'/products/(c\w+)', s.url)[1]; check('5 إضافة منتج (بأرقام عربية للسعر)', sql(f"select price from \"Product\" where id='{pid}'") == '5000')
     submit(s, 'إرسال للمراجعة'); s.get_by_text('ارفع ملفًا رقميًا واحدًا').first.wait_for(); check('لا إرسال بلا ملف', True)

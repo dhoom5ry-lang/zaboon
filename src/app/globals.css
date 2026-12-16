@@ -46,6 +46,10 @@
   .input { @apply w-full min-h-11 rounded-xl border border-[#c5ccda] bg-white px-3.5 py-2.5 text-[16px] text-text transition outline-none placeholder:text-[#8793a8] focus:border-primary focus:ring-3 focus:ring-primary/15 sm:text-[15px]; }
   .label { @apply mb-1.5 block text-sm font-medium text-ink; }
   .hint { @apply mt-1 text-[13px] leading-relaxed text-muted; }
+  .field-error { @apply mt-1.5 block text-sm font-medium text-bad; }
+  .input[aria-invalid=true] { @apply border-bad bg-bad/4 focus:border-bad focus:ring-bad/20; }
+  input:is([type=checkbox],[type=radio])[aria-invalid=true] { @apply outline-2 outline-offset-2 outline-bad; }
+  [data-field][aria-invalid=true] { @apply border-bad bg-bad/4; }
   .chip { @apply inline-flex min-h-9 items-center gap-1.5 rounded-full border bg-white px-3.5 text-sm text-ink transition hover:border-primary/40 hover:text-primary; }
   .chip-on { @apply border-ink bg-ink font-semibold text-white hover:text-white; }
   .badge { @apply inline-flex items-center gap-1.5 rounded-lg px-2.5 py-0.5 text-[13px] font-medium whitespace-nowrap; }

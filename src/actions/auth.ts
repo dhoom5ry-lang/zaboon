@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
 import { env } from '@/lib/env';
-import { action, bool, email, fail, id, safePath, text } from '@/lib/form';
+import { action, bool, email, checkAll, fail, id, safePath, text } from '@/lib/form';
 import { clientIp, createSession, destroySession, getSession, rateLimit, requireUser, visitorId } from '@/lib/auth';
 import { hashPassword, randomToken, sha256, verifyPassword } from '@/lib/crypto';
 import { sendEmail } from '@/lib/notify';
@@ -21,18 +21,17 @@ async function mergeCart(userId: string) {
 }
 function newPassword(fd: FormData, k = 'password') {
   const p = String(fd.get(k) ?? '');
-  if (p.length < 10 || p.length > 200) fail('كلمة المرور: 10 أحرف على الأقل', 'Password: use at least 10 characters');
-  if (/^(.)\1+$/.test(p) || /^(0?123456789|password|qwertyuiop)/i.test(p)) fail('كلمة المرور سهلة التخمين. اختر غيرها.', 'That password is too easy to guess. Pick another.');
+  if (p.length < 10 || p.length > 200) fail('كلمة المرور: 10 أحرف على الأقل', 'Password: use at least 10 characters', k);
+  if (/^(.)\1+$/.test(p) || /^(0?123456789|password|qwertyuiop)/i.test(p)) fail('كلمة المرور سهلة التخمين. اختر غيرها.', 'That password is too easy to guess. Pick another.', k);
   return p;
 }
 
 export const register = action(async (fd) => {
   if (!(await rateLimit(`reg:${await clientIp()}`, 10, 3600))) tooMany();
-  const name = text(fd, 'name', { min: 2, max: 60, ar: 'الاسم', en: 'Name' });
-  const mail = email(fd);
-  const pw = newPassword(fd);
-  if (!bool(fd, 'terms')) fail('وافق على الشروط والأحكام للمتابعة', 'Accept the terms to continue');
-  if (await db.user.findUnique({ where: { email: mail } })) fail('هذا البريد مسجّل. سجّل الدخول بدلًا من ذلك.', 'This email is already registered. Sign in instead.');
+  const readName = () => text(fd, 'name', { min: 2, max: 60, ar: 'الاسم', en: 'Name' });
+  checkAll(readName, () => email(fd), () => newPassword(fd), () => bool(fd, 'terms') || fail('وافق على الشروط والأحكام للمتابعة', 'Accept the terms to continue', 'terms'));
+  const name = readName(), mail = email(fd), pw = newPassword(fd);
+  if (await db.user.findUnique({ where: { email: mail } })) fail('هذا البريد مسجّل. سجّل الدخول بدلًا من ذلك.', 'This email is already registered. Sign in instead.', 'email');
   const ref = (await cookies()).get('zb_ref')?.value;
   const by = ref ? await db.user.findUnique({ where: { referralCode: ref }, select: { id: true } }) : null;
   const u = await db.user.create({ data: { name, email: mail, passwordHash: await hashPassword(pw), marketingOptIn: bool(fd, 'marketing'), referralCode: randomToken(6).replace(/[-_]/g, 'x').toUpperCase(), referredById: by?.id } });
@@ -49,7 +48,7 @@ export const login = action(async (fd) => {
   if (!(await rateLimit(`login:${mail}`, 8, 900)) || !(await rateLimit(`login-ip:${ip}`, 40, 900))) tooMany();
   const u = await db.user.findUnique({ where: { email: mail } });
   const ok = await verifyPassword(String(fd.get('password') ?? ''), u?.passwordHash ?? (await DUMMY));
-  if (!u || !ok) fail('البريد أو كلمة المرور غير صحيحة', 'Wrong email or password');
+  if (!u || !ok) fail('البريد أو كلمة المرور غير صحيحة', 'Wrong email or password', 'password');
   if (u!.status !== 'ACTIVE') fail('هذا الحساب موقوف. تواصل مع الدعم.', 'This account is disabled. Contact support.');
   await db.rateLimit.deleteMany({ where: { key: `login:${mail}` } });
   await createSession(u!.id); await mergeCart(u!.id);
@@ -85,7 +84,7 @@ export const reset = action(async (fd) => {
 export const saveProfile = action(async (fd, t) => {
   const u = await requireUser();
   const phone = text(fd, 'phone', { max: 20, ar: 'الجوال', en: 'Phone' });
-  if (phone && !/^\+?[\d\s-]{8,20}$/.test(phone)) fail('رقم الجوال غير صحيح', 'Invalid phone number');
+  if (phone && !/^\+?[\d\s-]{8,20}$/.test(phone)) fail('رقم الجوال غير صحيح', 'Invalid phone number', 'phone');
   await db.user.update({ where: { id: u.id }, data: { name: text(fd, 'name', { min: 2, max: 60, ar: 'الاسم', en: 'Name' }), phone: phone || null, marketingOptIn: bool(fd, 'marketing') } });
   revalidatePath('/account');
   return { ok: t('حُفظت بياناتك', 'Profile saved') };
@@ -93,7 +92,7 @@ export const saveProfile = action(async (fd, t) => {
 export const changePassword = action(async (fd, t) => {
   const s = (await getSession())!; if (!s) redirect('/login');
   if (!(await rateLimit(`pw:${s.userId}`, 8, 900))) tooMany();
-  if (!(await verifyPassword(String(fd.get('current') ?? ''), s.user.passwordHash))) fail('كلمة المرور الحالية غير صحيحة', 'Current password is wrong');
+  if (!(await verifyPassword(String(fd.get('current') ?? ''), s.user.passwordHash))) fail('كلمة المرور الحالية غير صحيحة', 'Current password is wrong', 'current');
   await db.user.update({ where: { id: s.userId }, data: { passwordHash: await hashPassword(newPassword(fd)) } });
   await db.session.deleteMany({ where: { userId: s.userId, id: { not: s.id } } });
   return { ok: t('تغيّرت كلمة المرور وسُجّل الخروج من الأجهزة الأخرى', 'Password changed. Other devices were signed out') };
