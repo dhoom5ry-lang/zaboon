@@ -98,3 +98,11 @@ export const visitorId = cache(async () => (await headers()).get('x-visitor') ??
 /** من أين جاء الزائر (آخر مصدر خارجي خلال أسبوع) */
 export const visitSource = cache(async () => { const s = (await headers()).get('x-source') ?? 'direct'; return s in SOURCES ? s : 'other'; });
 export const cartKey = cache(async () => { const u = await getUser(); return u ? `u:${u.id}` : `v:${await visitorId()}`; });
+
+/** رابط تعيين كلمة مرور: ساعة واحدة، مرة واحدة، ويلغي ما قبله */
+export async function resetLink(userId: string) {
+  const token = randomToken();
+  await db.authToken.deleteMany({ where: { userId, purpose: 'RESET', usedAt: null } });
+  await db.authToken.create({ data: { userId, purpose: 'RESET', tokenHash: sha256(token), expiresAt: new Date(Date.now() + 3600e3) } });
+  return `/reset?token=${token}`;
+}

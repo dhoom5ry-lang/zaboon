@@ -1,18 +1,32 @@
 import 'server-only';
 import { db } from './db';
-import { env } from './env';
+import { emailReady, env } from './env';
 import { getSettings } from './settings';
 import type { Role } from '@/generated/prisma/client';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
+/** Brevo عبر HTTPS لأن بعض الاستضافات تقفل منافذ SMTP، وإلا فخادم SMTP */
+async function deliver(m: { to: string; subject: string; text: string; html: string }) {
+  if (!env.brevoKey) {
+    const { createTransport } = await import('nodemailer');
+    await createTransport(env.smtpUrl).sendMail({ from: env.mailFrom, ...m });
+    return;
+  }
+  const from = env.mailFrom.match(/^\s*(.*?)\s*<([^<>]+)>\s*$/);
+  const r = await fetch(env.brevoUrl, {
+    method: 'POST', headers: { 'api-key': env.brevoKey, 'content-type': 'application/json', accept: 'application/json' }, signal: AbortSignal.timeout(15000),
+    body: JSON.stringify({ sender: from ? { name: from[1] || 'زَبون', email: from[2] } : { email: env.mailFrom.trim() }, to: [{ email: m.to }], subject: m.subject, htmlContent: m.html, textContent: m.text }),
+  });
+  if (!r.ok) throw new Error(`Brevo ${r.status}: ${(await r.text()).slice(0, 240)}`);
+}
+
 export async function sendEmail(to: string, subject: string, body: string, link?: { href: string; label: string }) {
   let status = 'not_configured', error: string | undefined;
-  if (env.smtpUrl) {
+  if (emailReady()) {
     try {
-      const { createTransport } = await import('nodemailer');
-      await createTransport(env.smtpUrl).sendMail({
-        from: env.mailFrom, to, subject, text: `${body}\n\n${link ? env.appUrl + link.href : ''}`,
+      await deliver({
+        to, subject, text: `${body}\n\n${link ? env.appUrl + link.href : ''}`,
         html: `<div dir="auto" style="font-family:Tahoma,Arial,sans-serif;background:#F4F6FA;padding:32px"><div style="max-width:520px;margin:auto;background:#fff;border-radius:16px;padding:28px;color:#172B59;line-height:1.8"><b style="color:#2457E6;font-size:20px">زَبون</b><h2 style="font-size:18px">${esc(subject)}</h2><p>${esc(body).replace(/\n/g, '<br>')}</p>${link ? `<a href="${env.appUrl}${link.href}" style="display:inline-block;background:#2457E6;color:#fff;padding:10px 22px;border-radius:10px;text-decoration:none">${esc(link.label)}</a>` : ''}</div></div>`,
       });
       status = 'sent';

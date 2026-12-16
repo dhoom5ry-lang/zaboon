@@ -3,7 +3,7 @@ import { unstable_rethrow } from 'next/navigation';
 import { getLocale } from './i18n';
 import { toHalalas } from './format';
 
-export type State = { ok?: string; error?: string; fields?: Record<string, string>; go?: string; at?: number } | null;
+export type State = { ok?: string; error?: string; fields?: Record<string, string>; go?: string; link?: string; at?: number } | null;
 export class FormError extends Error { constructor(public ar: string, public en: string, public field?: string, public all: FormError[] = []) { super(en); } }
 /** field: اسم الحقل الذي سبّب الخطأ، لينتقل المستخدم إليه ويُلوَّن بالأحمر */
 export const fail = (ar: string, en: string, field?: string): never => { throw new FormError(ar, en, field); };

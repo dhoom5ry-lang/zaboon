@@ -267,3 +267,13 @@ export function RevealCode({ id }: { id: string }) {
   return <button type="button" className="btn-primary btn-sm" disabled={busy} onClick={() => start(async () => { const x = await revealCode(id); if (x) set(x); else toast(t('تعذّر إظهار الكود', 'Could not show the code'), 'bad'); })}>{t('إظهار الكود', 'Show code')}</button>;
 }
 export function CopyText({ text }: { text: string }) { const { t } = useT(); return <button type="button" className="btn-soft btn-sm" onClick={async () => { try { await navigator.clipboard.writeText(text); toast(t('نُسخ', 'Copied')); } catch { toast(text); } }}>{t('نسخ', 'Copy')}</button>; }
+
+/** يولّد رابط استعادة ويعرضه للنسخ مرة واحدة */
+export function ResetLink({ id, action }: { id: string; action: Act }) {
+  const { t } = useT();
+  const [state, run, pending] = useActionState(async (prev: State, fd: FormData) => { const r = await action(prev, fd); if (r?.error) toast(r.error, 'bad'); return r; }, null);
+  return <form action={run} className="mt-1"><input type="hidden" name="id" value={id} />
+    {state?.link ? <div className="rounded-xl bg-paper p-3"><p className="text-[13px] text-text">{t('تأكد أنه صاحب الحساب، ثم أرسل له الرابط على انفراد. صالح ساعة ولمرة واحدة.', 'Confirm they own the account, then send it privately. Valid for one hour, one use.')}</p><div className="mt-2 flex items-center gap-2"><input readOnly dir="ltr" value={state.link} onFocus={(e) => e.target.select()} className="input num min-w-0 flex-1 text-[13px]" aria-label={t('رابط الاستعادة', 'Reset link')} /><CopyText text={state.link} /></div></div>
+      : <button disabled={pending} className="inline-flex min-h-9 items-center text-[13px] text-primary">{t('رابط استعادة كلمة المرور', 'Password reset link')}</button>}
+  </form>;
+}

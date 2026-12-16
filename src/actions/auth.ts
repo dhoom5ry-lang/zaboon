@@ -1,11 +1,12 @@
 'use server';
 import { cookies } from 'next/headers';
+import { after } from 'next/server';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
-import { env } from '@/lib/env';
+import { emailReady } from '@/lib/env';
 import { action, bool, email, checkAll, fail, id, safePath, text } from '@/lib/form';
-import { clientIp, createSession, destroySession, getSession, rateLimit, requireUser, visitorId } from '@/lib/auth';
+import { clientIp, createSession, destroySession, getSession, rateLimit, requireUser, resetLink, visitorId } from '@/lib/auth';
 import { hashPassword, randomToken, sha256, verifyPassword } from '@/lib/crypto';
 import { sendEmail } from '@/lib/notify';
 
@@ -60,13 +61,13 @@ export async function logout() { await destroySession(); redirect('/'); }
 
 export const forgot = action(async (fd, t) => {
   const mail = email(fd);
-  if (!env.smtpUrl) fail('خدمة البريد غير مفعّلة بعد، لذا لا يمكن إرسال رابط الاستعادة. تواصل مع الدعم.', 'Email is not set up yet, so a reset link cannot be sent. Contact support.');
+  if (!emailReady()) fail('خدمة البريد غير مفعّلة بعد، لذا لا يمكن إرسال رابط الاستعادة. تواصل مع الدعم.', 'Email is not set up yet, so a reset link cannot be sent. Contact support.');
   if (!(await rateLimit(`forgot:${await clientIp()}`, 5, 3600))) tooMany();
   const u = await db.user.findUnique({ where: { email: mail } });
   if (u) {
-    const token = randomToken();
-    await db.authToken.create({ data: { userId: u.id, purpose: 'RESET', tokenHash: sha256(token), expiresAt: new Date(Date.now() + 3600e3) } });
-    await sendEmail(mail, 'استعادة كلمة المرور', 'اضغط الزر لتعيين كلمة مرور جديدة. الرابط صالح ساعة واحدة. تجاهل الرسالة إن لم تطلبها.', { href: `/reset?token=${token}`, label: 'تعيين كلمة مرور' });
+    const href = await resetLink(u.id);
+    // بعد الرد، حتى لا يكشف زمن الاستجابة هل البريد مسجّل
+    after(() => sendEmail(mail, 'استعادة كلمة المرور', 'اضغط الزر لتعيين كلمة مرور جديدة. الرابط صالح ساعة واحدة. تجاهل الرسالة إن لم تطلبها.', { href, label: 'تعيين كلمة مرور' }));
   }
   return { ok: t('إن كان البريد مسجّلًا فستصلك رسالة خلال دقائق.', 'If that email is registered, a message is on its way.') };
 });
@@ -76,7 +77,8 @@ export const reset = action(async (fd) => {
   if (!tok || tok.purpose !== 'RESET' || tok.usedAt || tok.expiresAt < new Date()) fail('انتهت صلاحية الرابط. اطلب رابطًا جديدًا.', 'This link has expired. Request a new one.');
   const used = await db.authToken.updateMany({ where: { id: tok!.id, usedAt: null }, data: { usedAt: new Date() } });
   if (!used.count) fail('استُخدم هذا الرابط من قبل.', 'This link was already used.');
-  await db.user.update({ where: { id: tok!.userId }, data: { passwordHash: await hashPassword(pw) } });
+  const u = await db.user.update({ where: { id: tok!.userId }, data: { passwordHash: await hashPassword(pw) }, select: { email: true } });
+  await db.rateLimit.deleteMany({ where: { key: `login:${u.email}` } });
   await db.session.deleteMany({ where: { userId: tok!.userId } });
   redirect('/login?reset=1');
 });

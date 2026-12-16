@@ -2,8 +2,9 @@
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
+import { emailReady, env } from '@/lib/env';
 import { action, bool, fail, id, int, link, money, optInt, optMoney, text, when, email } from '@/lib/form';
-import { audit, requirePerm } from '@/lib/auth';
+import { audit, requirePerm, resetLink } from '@/lib/auth';
 import { decrypt, randomToken } from '@/lib/crypto';
 import { notify, notifyMany, sendEmail } from '@/lib/notify';
 import { decideWithdrawal, refundItem } from '@/lib/orders';
@@ -16,6 +17,27 @@ import { purgeDemo } from '@/lib/demo';
 import type { Prisma, Role } from '@/generated/prisma/client';
 
 const reasonOf = (fd: FormData) => text(fd, 'reason', { min: 5, max: 500, ar: 'السبب', en: 'Reason' });
+
+/** لمن نسي كلمته ولا يصله البريد: ينسخه المدير ويرسله له. لا يظهر الرمز في السجل */
+export const userResetLink = action(async (fd, t) => {
+  const me = await requirePerm('users');
+  const u = await db.user.findUnique({ where: { id: id(fd) } });
+  if (!u) fail('المستخدم غير موجود', 'User not found');
+  if (u!.id === me.id) fail('غيّر كلمة مرورك من صفحة حسابك', 'Change your own password from your account page');
+  if (u!.status !== 'ACTIVE') fail('فعّل الحساب أولًا', 'Enable the account first');
+  const link = env.appUrl + (await resetLink(u!.id));
+  await audit(me, 'user.resetLink', u!.email);
+  return { ok: t('الرابط جاهز', 'Link ready'), link };
+});
+export const testEmail = action(async (_fd, t) => {
+  const me = await requirePerm('settings');
+  if (!emailReady()) fail('أضف مفتاح البريد في إعدادات الاستضافة أولًا', 'Add the email key in your hosting settings first');
+  if (!(await sendEmail(me.email, 'رسالة تجربة', 'وصلتك هذه الرسالة، إذن البريد يعمل في زَبون.'))) {
+    const last = await db.emailLog.findFirst({ where: { to: me.email, status: 'failed' }, orderBy: { createdAt: 'desc' } });
+    fail(`لم تُرسل الرسالة: ${last?.error ?? ''}`, `Not sent: ${last?.error ?? ''}`);
+  }
+  return { ok: t(`أُرسلت إلى ${me.email}. تفقّد الوارد والمزعج.`, `Sent to ${me.email}. Check inbox and spam.`) };
+});
 
 export const updateUser = action(async (fd, t) => {
   const me = await requirePerm('users');
