@@ -1,6 +1,6 @@
 'use client';
 import { createContext, useActionState, useContext, useEffect, useRef, useState, useTransition, startTransition, type FormEvent, type ReactNode } from 'react';
-import Link from 'next/link';
+import Link from '@/components/link';
 import { useRouter } from 'next/navigation';
 import { Check, ChevronLeft, ChevronRight, CircleAlert, Heart, LoaderCircle, Share2, ShoppingCart, Star, UploadCloud, X } from 'lucide-react';
 import type { Locale } from '@/lib/format';

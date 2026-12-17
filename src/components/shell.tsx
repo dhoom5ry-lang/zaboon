@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/link';
 import type { ReactNode } from 'react';
 import { db } from '@/lib/db';
 import { cartKey, getUser, can } from '@/lib/auth';
@@ -10,9 +10,17 @@ import { env } from '@/lib/env';
 import { Wordmark } from './brand';
 import { BellLink, BottomNav, CartLink, FavLink, HeaderNav, LangButton, MobileMenu, SearchBox, type NavCat } from './nav';
 
+/** القائمة وعدد منتجات العرض واحدة لكل الزوار، فتُحفظ دقيقة في الذاكرة بدل قراءتها مع كل صفحة */
+const kept = new Map<string, { at: number; v: Promise<[NavCat[], number]> }>();
+function shared(l: 'ar' | 'en') {
+  const k = kept.get(l);
+  if (k && Date.now() - k.at < 60_000) return k.v;
+  const v = Promise.all([navCats(l), db.product.count({ where: { isDemo: true } })]);
+  kept.set(l, { at: Date.now(), v }); v.catch(() => kept.delete(l));
+  return v;
+}
 async function navCats(l: 'ar' | 'en'): Promise<NavCat[]> {
-  const cats = await db.category.findMany({ where: { active: true }, orderBy: { position: 'asc' } });
-  const top = await db.product.findMany({ where: LIVE, orderBy: [{ editorsPick: 'desc' }, { salesCount: 'desc' }], take: 400, select: { slug: true, title: true, titleEn: true, categoryId: true, coverStyle: true, price: true, salePrice: true, saleStartsAt: true, saleEndsAt: true, category: { select: { cover: true } }, images: { take: 1, orderBy: { position: 'asc' }, select: { fileId: true } } } });
+  const [cats, top] = await Promise.all([db.category.findMany({ where: { active: true }, orderBy: { position: 'asc' } }), db.product.findMany({ where: LIVE, orderBy: [{ editorsPick: 'desc' }, { salesCount: 'desc' }], take: 400, select: { slug: true, title: true, titleEn: true, categoryId: true, coverStyle: true, price: true, salePrice: true, saleStartsAt: true, saleEndsAt: true, category: { select: { cover: true } }, images: { take: 1, orderBy: { position: 'asc' }, select: { fileId: true } } } })]);
   return cats.filter((c) => !c.parentId).map((c) => {
     const kids = cats.filter((x) => x.parentId === c.id), ids = [c.id, ...kids.map((k) => k.id)];
     return {
@@ -31,7 +39,7 @@ export async function Logo({ height = 36 }: { height?: number }) {
 export async function Header() {
   const { locale, t } = await getT();
   const [u, key] = [await getUser(), await cartKey()];
-  const [cats, cart, unread, demo] = await Promise.all([navCats(locale), db.cartItem.count({ where: { cartKey: key, product: LIVE } }), u ? db.notification.count({ where: { userId: u.id, readAt: null } }) : 0, db.product.count({ where: { isDemo: true } })]);
+  const [[cats, demo], cart, unread] = await Promise.all([shared(locale), db.cartItem.count({ where: { cartKey: key, product: LIVE } }), u ? db.notification.count({ where: { userId: u.id, readAt: null } }) : 0]);
   const sell = u?.store?.status === 'APPROVED' ? { href: '/seller', label: t('لوحة البائع', 'Seller dashboard') } : { href: '/sell', label: t('ابدأ البيع', 'Start selling') };
   return (
     <>

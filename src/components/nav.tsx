@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import Link from 'next/link';
+import Link from '@/components/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Bell, Clock, Compass, Globe, Heart, House, LayoutGrid, LibraryBig, Menu, Search, ShoppingCart, Store, TrendingUp, User, X } from 'lucide-react';
 import { Icon } from './icons';
@@ -38,7 +38,7 @@ export function SearchBox({ autoFocus, onGo }: { autoFocus?: boolean; onGo?: () 
         <div className="rise absolute inset-x-0 top-full z-50 mt-2 max-h-[70vh] overflow-y-auto rounded-2xl border bg-white p-2 shadow-lift">
           {s.fuzzy && !!s.products?.length && <p className="px-3 pt-2 text-[13px] text-muted">{t('لم نجد تطابقًا تامًا. هذه أقرب النتائج:', 'No exact match. Closest results:')}</p>}
           {s.categories?.map((c) => <button key={c.slug} type="button" className={row} onClick={() => go(`/explore?category=${c.slug}`)}><LayoutGrid size={18} className="text-primary" />{locale === 'ar' ? c.nameAr : c.nameEn}</button>)}
-          {s.stores?.map((c) => <button key={c.slug} type="button" className={row} onClick={() => go(`/store/${c.slug}`)}><Store size={18} className="text-primary" />{c.name}</button>)}
+          {s.stores?.map((c) => <button key={c.slug} type="button" className={row} onClick={() => go(`/${c.slug}`)}><Store size={18} className="text-primary" />{c.name}</button>)}
           {s.products?.map((p) => <button key={p.slug} type="button" className={row} onClick={() => go(`/product/${p.slug}`)}><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-tint text-primary"><Icon name={p.icon} size={18} /></span><span className="min-w-0 flex-1 truncate">{locale === 'en' && p.titleEn ? p.titleEn : p.title}</span><b className="num text-[13px] font-semibold text-ink">{p.price ? sar(p.price, locale) : t('مجاني', 'Free')}</b></button>)}
           {!!s.recent?.length && <><div className="flex items-center justify-between px-3 pt-2 text-[13px] text-muted">{t('عمليات بحثك الأخيرة', 'Recent searches')}<button type="button" className="min-h-9 text-primary" onClick={async () => { await clearSearches(); setS({ ...s, recent: [] }); }}>{t('مسح', 'Clear')}</button></div>{s.recent.map((x) => <button key={x} type="button" className={row} onClick={() => find(x)}><Clock size={17} className="text-muted" />{x}</button>)}</>}
           {!!s.popular?.length && <><p className="px-3 pt-2 text-[13px] text-muted">{t('الأكثر بحثًا', 'Popular searches')}</p>{s.popular.map((x) => <button key={x} type="button" className={row} onClick={() => find(x)}><TrendingUp size={17} className="text-muted" />{x}</button>)}</>}

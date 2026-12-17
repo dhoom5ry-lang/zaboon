@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/link';
 import { CircleAlert, CircleCheck } from 'lucide-react';
 import { db } from '@/lib/db';
 import { can, requirePerm } from '@/lib/auth';

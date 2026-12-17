@@ -14,7 +14,7 @@
 
 ## الصفحات
 - **الهبوط:** `/` (قالب `src/landing/landing.html`، يُبنى من الأصل بـ `scripts/build-landing.py`)
-- **المتجر:** `/market` · `/explore` · `/product/[slug]` · `/store/[slug]` · `/stores` · `/collection/[slug]` · `/sell` · `/cart` · `/checkout/result/[id]` · `/page/[slug]` · `/contact` · `/report`
+- **المتجر:** `/market` · `/explore` · `/product/[slug]` · `/[slug]` (متجر البائع، و`/store/[slug]` القديم ينقل إليه) · `/stores` · `/collection/[slug]` · `/sell` · `/cart` · `/checkout/result/[id]` · `/page/[slug]` · `/contact` · `/report`
 - **المشتري:** `/account` و `library` · `orders` · `favorites` · `notifications` · `tickets`
 - **البائع:** `/seller/apply` · `/seller` و `products` · `orders` · `wallet` · `coupons` · `store` · `plan`
 - **الإدارة:** `/admin` و `users` · `sellers` · `products` · `categories` · `home` · `orders` · `withdrawals` · `coupons` · `reports` · `tickets` · `plans` · `pages` · `settings` · `audit`

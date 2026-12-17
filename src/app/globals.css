@@ -78,3 +78,7 @@
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 @media print { .no-print { display: none !important; } body { background: #fff; } }
+
+.progress { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 100; background: var(--color-primary); transform-origin: right; animation: progress 9s cubic-bezier(.1, .7, .2, 1) forwards; }
+html[dir=ltr] .progress { transform-origin: left; }
+@keyframes progress { from { transform: scaleX(.12); } to { transform: scaleX(.94); } }

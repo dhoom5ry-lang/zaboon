@@ -1,5 +1,5 @@
 import { FieldError } from './field-error';
-import Link from 'next/link';
+import Link from '@/components/link';
 import { BadgeCheck, ChevronLeft, Star } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { currentPrice, num, salesLabel, sar, type Locale } from '@/lib/format';

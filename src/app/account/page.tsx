@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/link';
 import { db } from '@/lib/db';
 import { env } from '@/lib/env';
 import { can, getSession, requireUser } from '@/lib/auth';

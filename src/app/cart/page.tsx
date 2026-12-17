@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/link';
 import { LockKeyhole, Trash2 } from 'lucide-react';
 import { cartKey, getUser } from '@/lib/auth';
 import { randomToken } from '@/lib/crypto';

@@ -1,6 +1,7 @@
 // زَبون — مخطط قاعدة البيانات. كل المبالغ أعداد صحيحة بالهللة (100 = ريال واحد).
 generator client {
   provider = "prisma-client"
+  previewFeatures = ["relationJoins"]
   output   = "../src/generated/prisma"
 }
 

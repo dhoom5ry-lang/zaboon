@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/link';
 import { LayoutGrid, List, SlidersHorizontal } from 'lucide-react';
 import { db } from '@/lib/db';
 import { explore, favoriteIds, logSearch, type Filters } from '@/lib/catalog';

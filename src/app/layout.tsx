@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import '@fontsource/ibm-plex-sans-arabic/400.css';
 import '@fontsource/ibm-plex-sans-arabic/500.css';
 import '@fontsource/ibm-plex-sans-arabic/600.css';
@@ -13,6 +13,7 @@ import { LocaleProvider, Toaster } from '@/components/client';
 import { headers } from 'next/headers';
 import { WATCH } from '@/lib/watch';
 import { Shell } from '@/components/shell';
+import { Progress } from '@/components/progress';
 import { AppIcon } from '@/components/brand';
 
 export const dynamic = 'force-dynamic';
@@ -24,6 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export const viewport: Viewport = { themeColor: '#ffffff', width: 'device-width', initialScale: 1, viewportFit: 'cover' };
 
 export default async function Layout({ children }: { children: ReactNode }) {
+  void getUser().catch(() => {}); // يبدأ مع الإعدادات في الوقت نفسه بدل أن ينتظرها
   const { locale, dir, t } = await getT(); const s = await getSettings();
   const closed = s.maintenance && (await getUser())?.role !== 'ADMIN';
   return (
@@ -34,6 +36,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
         <LocaleProvider locale={locale}>
           {closed ? <main className="grid min-h-screen place-items-center p-6 text-center"><div><div className="mb-5 flex justify-center"><AppIcon size={72} /></div><h1 className="text-2xl">{t('نجري صيانة قصيرة', 'We are doing brief maintenance')}</h1><p className="mt-2 text-muted">{t('مشترياتك محفوظة. عد إلينا بعد قليل.', 'Your purchases are safe. Please come back soon.')}</p></div></main> : <Shell>{children}</Shell>}
           <Toaster />
+          <Suspense><Progress /></Suspense>
         </LocaleProvider>
       </body>
     </html>

@@ -1,5 +1,5 @@
 import { BOT_VISITOR } from '@/lib/monitor';
-import Link from 'next/link';
+import Link from '@/components/link';
 import { notFound } from 'next/navigation';
 import { BadgeCheck, CalendarClock, Check, Download, FileText, Flag, HardDrive, Infinity as Inf, Layers, RefreshCw, ScrollText } from 'lucide-react';
 import { db } from '@/lib/db';
@@ -80,7 +80,7 @@ export default async function Product({ params }: P) {
         </div>
         <aside className="max-lg:hidden"><div className="sticky top-36"><Head /></div></aside>
       </div>
-      {more.length > 0 && <section className="mt-16"><SectionHead title={t(`المزيد من ${p.store.name}`, `More from ${p.store.name}`)} href={`/store/${p.store.slug}`} more={t('زيارة المتجر', 'Visit store')} /><Grid>{more.map((x) => <ProductCard key={x.id} p={x} fav={fav.has(x.id)} />)}</Grid></section>}
+      {more.length > 0 && <section className="mt-16"><SectionHead title={t(`المزيد من ${p.store.name}`, `More from ${p.store.name}`)} href={`/${p.store.slug}`} more={t('زيارة المتجر', 'Visit store')} /><Grid>{more.map((x) => <ProductCard key={x.id} p={x} fav={fav.has(x.id)} />)}</Grid></section>}
       {like.length > 0 && <section className="mt-16"><SectionHead title={t('منتجات مشابهة', 'Similar products')} /><Grid>{like.map((x) => <ProductCard key={x.id} p={x} fav={fav.has(x.id)} />)}</Grid></section>}
       {live && <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 border-t bg-white px-4 py-2.5 lg:hidden"><b className="num shrink-0 font-display text-lg text-ink">{c.price ? sar(c.price, l) : t('مجاني', 'Free')}</b><div className="flex-1">{stock === 0 ? sold : owned && !again ? <Link href="/account/library" className="btn-primary w-full">{t('افتح في مكتبتك', 'Open in library')}</Link> : <BuyButton id={p.id} label={c.price ? t('شراء الآن', 'Buy now') : t('احصل عليه مجانًا', 'Get it free')} />}</div></div>}
     </div>
@@ -99,7 +99,7 @@ export default async function Product({ params }: P) {
           <div className="mt-3 flex items-center gap-2"><FavButton id={p!.id} on={fav.has(p!.id)} className="!size-11 !rounded-xl" /><ShareButton title={p!.title} url={`${env.appUrl}/product/${encodeURIComponent(p!.slug)}`} className="btn-line flex-1" /></div>
           <dl className="mt-5 divide-y border-t text-sm">{facts.map(([I, k, v]) => <div key={k} className="flex items-center gap-2.5 py-2.5"><I size={17} className="shrink-0 text-primary" /><dt className="text-muted">{k}</dt><dd className="num ms-auto text-end font-medium text-ink" dir="auto">{v}</dd></div>)}</dl>
         </Panel>
-        <Link href={`/store/${p!.store.slug}`} className="card mt-4 flex items-center gap-3 p-4 transition hover:border-primary/40"><StoreLogo s={p!.store} size={52} /><div className="min-w-0 flex-1"><p className="flex items-center gap-1 font-display font-semibold text-ink">{p!.store.name}{p!.store.verifiedAt && <BadgeCheck size={17} className="text-primary" aria-label={t('بائع موثّق', 'Verified seller')} />}</p><div className="num flex gap-3 text-[13px] text-muted">{st.reviews > 0 && <Stars value={st.rating} n={st.reviews} />}<span>{salesLabel(st.sales, l)}</span></div></div><span className="text-sm font-semibold text-primary">{t('المتجر', 'Store')}</span></Link>
+        <Link href={`/${p!.store.slug}`} className="card mt-4 flex items-center gap-3 p-4 transition hover:border-primary/40"><StoreLogo s={p!.store} size={52} /><div className="min-w-0 flex-1"><p className="flex items-center gap-1 font-display font-semibold text-ink">{p!.store.name}{p!.store.verifiedAt && <BadgeCheck size={17} className="text-primary" aria-label={t('بائع موثّق', 'Verified seller')} />}</p><div className="num flex gap-3 text-[13px] text-muted">{st.reviews > 0 && <Stars value={st.rating} n={st.reviews} />}<span>{salesLabel(st.sales, l)}</span></div></div><span className="text-sm font-semibold text-primary">{t('المتجر', 'Store')}</span></Link>
         <Link href={`/report?product=${encodeURIComponent(p!.slug)}`} className="mt-3 inline-flex min-h-10 items-center gap-1.5 text-[13px] text-muted hover:text-bad"><Flag size={14} />{t('الإبلاغ عن هذا المنتج', 'Report this product')}</Link>
       </div>
     );

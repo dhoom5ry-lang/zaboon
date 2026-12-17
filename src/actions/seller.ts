@@ -9,19 +9,19 @@ import { ownReadyFile } from '@/lib/storage';
 import { notifyMany, notifyStaff } from '@/lib/notify';
 import { payForPlan, requestWithdrawal } from '@/lib/orders';
 import { currentPrice, sar, slugify } from '@/lib/format';
+import { linkFrom, reserved } from '@/lib/store-link';
 import { searchTextOf } from '@/lib/catalog';
 import { getSettings } from '@/lib/settings';
 import { planOf } from '@/lib/plans';
 import { addCodes } from '@/lib/codes';
 import type { Store } from '@/generated/prisma/client';
 
-const RESERVED = ['admin', 'api', 'zaboon', 'support', 'store', 'new'];
 async function freeSlug(base: string, model: 'store' | 'product', selfId?: string) {
-  const root = slugify(base) || model;
+  const root = slugify(base) || model, store = model === 'store';
   for (let i = 0; ; i++) {
     const s = i ? `${root}-${i + 1}` : root;
     const hit = model === 'store' ? await db.store.findUnique({ where: { slug: s } }) : await db.product.findUnique({ where: { slug: s } });
-    if ((!hit || hit.id === selfId) && !RESERVED.includes(s)) return s;
+    if ((!hit || hit.id === selfId) && !(store && reserved(s))) return s;
   }
 }
 
@@ -38,12 +38,16 @@ export const applySeller = action(async (fd, t) => {
   const entityType = ['individual', 'freelance', 'company'].includes(id(fd, 'entityType')) ? id(fd, 'entityType') : 'individual';
   const registrationNo = text(fd, 'registrationNo', { max: 40, ar: 'رقم السجل أو الوثيقة', en: 'Registration number' });
   const iban = id(fd, 'iban').replace(/\s/g, '').toUpperCase();
-  checkAll(...Object.values(f), () => entityType === 'individual' || registrationNo.length >= 6 || fail('أدخل رقم السجل التجاري أو وثيقة العمل الحر', 'Enter your commercial registration or freelance document number', 'registrationNo'),
+  const wanted = slugify(id(fd, 'slug')), taken = () => fail('رابط المتجر محجوز أو قصير. جرّب اسمًا آخر', 'That store link is taken or too short. Try another', 'slug');
+  checkAll(...Object.values(f), () => wanted && reserved(wanted) && taken(), () => entityType === 'individual' || registrationNo.length >= 6 || fail('أدخل رقم السجل التجاري أو وثيقة العمل الحر', 'Enter your commercial registration or freelance document number', 'registrationNo'),
     () => validSaudiIban(iban) || fail('رقم الآيبان غير صحيح. يبدأ بـ SA ويتبعه 22 رقمًا.', 'Invalid IBAN. It starts with SA followed by 22 digits.', 'iban'),
     () => bool(fd, 'terms') || fail('وافق على اتفاقية البائعين للمتابعة', 'Accept the seller agreement to continue', 'terms'));
   const name = f.name(), phone = f.phone();
+  const slug = wanted || linkFrom(name) || 'store';
+  // من اختار رابطًا بنفسه يُبلَّغ إن كان محجوزًا، ولا نغيّره دون علمه
+  if (wanted && (await db.store.count({ where: { slug: wanted, ownerId: { not: u.id } } }))) taken();
   const data = {
-    name, slug: await freeSlug(id(fd, 'slug') || name, 'store', u.store?.id), entityType, registrationNo: registrationNo || null, phone,
+    name, slug: await freeSlug(slug, 'store', u.store?.id), entityType, registrationNo: registrationNo || null, phone,
     description: f.description(), legalName: f.legalName(),
     ibanEncrypted: encrypt(iban), ibanLast4: iban.slice(-4), ibanName: f.ibanName(),
     termsAcceptedAt: new Date(), status: 'PENDING' as const, rejectReason: null,
@@ -235,7 +239,7 @@ export const saveStore = action(async (fd, t) => {
   const accent = id(fd, 'accent');
   const img = async (k: string) => { const v = id(fd, k); return v && (await ownReadyFile(v, user.id, 'STORE_IMAGE')) ? v : undefined; };
   await db.store.update({ where: { id: store.id }, data: { name: text(fd, 'name', { min: 2, max: 50, ar: 'اسم المتجر', en: 'Store name' }), description: text(fd, 'description', { max: 600, ar: 'الوصف', en: 'Description' }), accent: /^#[0-9a-f]{6}$/i.test(accent) ? accent : store.accent, socials, logoFileId: await img('logoFileId'), coverFileId: await img('coverFileId') } });
-  revalidatePath(`/store/${store.slug}`); revalidatePath('/seller/store');
+  revalidatePath(`/${store.slug}`); revalidatePath('/seller/store');
   return { ok: t('حُفظت بيانات المتجر', 'Store saved') };
 });
 export const saveCoupon = action(async (fd, t) => {
