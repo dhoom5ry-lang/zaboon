@@ -113,7 +113,7 @@ async function systemChecks(): Promise<Found[]> {
 }
 
 const shown = (p: string) => { try { return decodeURI(p); } catch { return p; } };
-const SKIP = /^\/(api|logout|verify|unsubscribe|sandbox|checkout|admin|seller|account|_next|reset)(\/|$)/;
+const SKIP = /^\/(api|logout|verify|unsubscribe|sandbox|checkout|admin|seller|account|_next|reset|q)(\/|$)/;
 /** يفتح صفحات الموقع كزائر، ثم يتبع روابطها الداخلية، ويبلغ عن كل صفحة معطلة أو بطيئة */
 async function crawl(): Promise<{ found: Found[]; pages: number; complete: boolean }> {
   if ((await getSettings()).maintenance) return { found: [], pages: 0, complete: false };

@@ -24,6 +24,7 @@
     "nodemailer": "^10.6.7",
     "pg": "^8.23.1",
     "prisma": "^7.10.1",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sharp": "^0.35.6",
@@ -43,5 +44,8 @@
     "start:prod": "node scripts/migrate.mjs && tsx scripts/seed.ts && next start -p ${PORT:-3000} -H 0.0.0.0",
     "test:e2e": "python3 tests/e2e.py",
     "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.6"
   }
 }
