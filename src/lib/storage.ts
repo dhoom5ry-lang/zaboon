@@ -3,10 +3,13 @@ import net from 'node:net';
 import { db } from './db';
 import { env } from './env';
 import { randomToken } from './crypto';
+import { DB_FILE_LIMIT, NETLIFY } from './host';
 import type { StoredFile } from '@/generated/prisma/client';
 
-export const PART_SIZE = 5 * 1024 * 1024;
 const MB = 1024 * 1024;
+// حدود Netlify: الطلب 4.5 م.ب، والرد المتدفق 20 م.ب. التخزين السحابي يتجاوزها في التحميل لأنه رابط مباشر.
+// أجزاء S3 لا تقل عن 5 م.ب، لذلك يحتاج رفع S3 على Netlify إلى رابط رفع مباشر من المتصفح.
+export const PART_SIZE = (NETLIFY ? 4 : 5) * MB;
 
 /** ما يقبله كل غرض رفع. الصور العامة محصورة في صيغ يعاد ترميزها في الخادم. */
 export const PURPOSES = {
@@ -16,7 +19,7 @@ export const PURPOSES = {
   SITE_IMAGE: { exts: ['png', 'jpg', 'jpeg', 'webp'], max: 12 * MB, public: true },
   PRODUCT_FILE: {
     exts: ['pdf', 'zip', 'rar', 'png', 'jpg', 'jpeg', 'svg', 'psd', 'ai', 'eps', 'mp4', 'mov', 'mp3', 'wav', 'xlsx', 'pptx', 'docx', 'epub', 'ttf', 'otf', 'woff2', 'txt', 'md', 'json', 'csv', 'js', 'ts', 'css', 'html', 'php', 'py'],
-    max: env.storage === 's3' ? 5 * 1024 * MB : 50 * MB, public: false,
+    max: env.storage === 's3' ? 5 * 1024 * MB : DB_FILE_LIMIT * MB, public: false,
   },
 } as const;
 export type Purpose = keyof typeof PURPOSES;

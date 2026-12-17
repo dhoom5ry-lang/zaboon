@@ -1,4 +1,5 @@
 import 'server-only';
+import { APP_URL, DB_FILE_LIMIT } from './host';
 
 const secret = process.env.APP_SECRET ?? '';
 if (process.env.NODE_ENV === 'production' && secret.length < 32 && process.env.NEXT_PHASE !== 'phase-production-build') {
@@ -6,7 +7,7 @@ if (process.env.NODE_ENV === 'production' && secret.length < 32 && process.env.N
 }
 
 export const env = {
-  appUrl: (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:3000').replace(/\/$/, ''),
+  appUrl: APP_URL,
   secret,
   paymentProvider: (process.env.PAYMENT_PROVIDER || 'sandbox') as 'sandbox' | 'moyasar',
   moyasarKey: process.env.MOYASAR_SECRET_KEY || '',
@@ -35,7 +36,7 @@ export const emailReady = () => !!((env.gmailUrl && env.gmailKey) || env.brevoKe
 export function integrationStatus() {
   return [
     { key: 'payments', ar: 'بوابة الدفع', en: 'Payment gateway', ok: env.paymentProvider === 'moyasar' && !!env.moyasarKey && !!env.moyasarWebhookSecret, vars: 'PAYMENT_PROVIDER=moyasar, MOYASAR_SECRET_KEY, MOYASAR_WEBHOOK_SECRET', noteAr: 'تعمل الآن بوابة اختبار لا تسحب أموالًا حقيقية.', noteEn: 'A sandbox gateway is active. No real money moves.' },
-    { key: 'storage', ar: 'تخزين الملفات السحابي', en: 'Cloud file storage', ok: env.storage === 's3' && !!env.s3.bucket, vars: 'STORAGE_DRIVER=s3, S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY', noteAr: 'الملفات محفوظة داخل قاعدة البيانات بحد 50 ميجابايت للملف.', noteEn: 'Files are kept in the database, capped at 50 MB each.' },
+    { key: 'storage', ar: 'تخزين الملفات السحابي', en: 'Cloud file storage', ok: env.storage === 's3' && !!env.s3.bucket, vars: 'STORAGE_DRIVER=s3, S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY', noteAr: `الملفات محفوظة داخل قاعدة البيانات بحد ${DB_FILE_LIMIT} ميجابايت للملف.`, noteEn: `Files are kept in the database, capped at ${DB_FILE_LIMIT} MB each.` },
     { key: 'email', ar: 'البريد الإلكتروني', en: 'Email', ok: emailReady(), vars: 'GMAIL_SCRIPT_URL + GMAIL_SCRIPT_KEY (أو BREVO_API_KEY أو SMTP_URL)', noteAr: 'الرسائل تُسجَّل ولا تُرسل، واستعادة كلمة المرور معطّلة.', noteEn: 'Messages are logged but not sent. Password reset is off.' },
     { key: 'antivirus', ar: 'فحص البرمجيات الضارة', en: 'Malware scanning', ok: !!env.clamHost, vars: 'CLAMAV_HOST, CLAMAV_PORT', noteAr: 'يعمل فحص النوع والبصمات الأساسية فقط، دون محرك ClamAV.', noteEn: 'Only type and basic signature checks run, without ClamAV.' },
   ];

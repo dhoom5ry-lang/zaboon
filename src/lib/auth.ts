@@ -5,14 +5,16 @@ import { redirect } from 'next/navigation';
 import { db } from './db';
 import { randomToken, sha256 } from './crypto';
 import { SOURCES } from './sources';
+import { APP_URL, NETLIFY } from './host';
 import type { Role } from '@/generated/prisma/client';
 
 const COOKIE = 'zb_session';
 const DAYS = 30;
-const secure = process.env.NODE_ENV === 'production' && (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || '').startsWith('https');
+const secure = process.env.NODE_ENV === 'production' && APP_URL.startsWith('https');
 
 export async function clientIp() {
   const h = await headers();
+  if (NETLIFY) return (h.get('x-nf-client-connection-ip') ?? 'local').slice(0, 64);
   // عنوان تضعه شبكة الاستضافة، ثم آخر عنوان أضافه الوسيط. أول عنوان قابل للتزوير من الزائر.
   const xf = h.get('x-forwarded-for')?.split(',').map((x) => x.trim()).filter(Boolean);
   return (h.get('cf-connecting-ip') ?? xf?.at(-1) ?? 'local').slice(0, 64);

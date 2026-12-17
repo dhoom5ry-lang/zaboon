@@ -4,6 +4,7 @@ import { env, integrationStatus } from './env';
 import { decrypt, sha256 } from './crypto';
 import { notify } from './notify';
 import { getSettings } from './settings';
+import { NETLIFY } from './host';
 import type { IssueSeverity } from '@/generated/prisma/client';
 
 /** زائر الفاحص. صفحات المتجر والمنتج لا تحسب زيارته في الإحصائيات. */
@@ -106,7 +107,7 @@ async function systemChecks(): Promise<Found[]> {
   const mb = Number((await db.$queryRaw<{ n: bigint }[]>`SELECT pg_database_size(current_database()) n`)[0].n) / 1048576;
   if (mb > 400) add('db-size', 'MEDIUM', 'قاعدة البيانات تقترب من حد 500 ميجابايت المجاني', 'The database is close to the 500 MB free limit', 'انقل الملفات إلى تخزين سحابي أو رقِّ الخطة.', 'Move files to cloud storage or upgrade.', `${Math.round(mb)} MB`);
   const rss = process.memoryUsage().rss / 1048576;
-  if (rss > 450) add('memory', 'MEDIUM', 'ذاكرة الخادم شبه ممتلئة', 'Server memory is nearly full', 'رقِّ خطة الاستضافة إن تكرر.', 'Upgrade hosting if it repeats.', `${Math.round(rss)} MB / 512 MB`);
+  if (!NETLIFY && rss > 450) add('memory', 'MEDIUM', 'ذاكرة الخادم شبه ممتلئة', 'Server memory is nearly full', 'رقِّ خطة الاستضافة إن تكرر.', 'Upgrade hosting if it repeats.', `${Math.round(rss)} MB / 512 MB`);
   return out;
 }
 
@@ -115,13 +116,13 @@ const SKIP = /^\/(api|logout|verify|unsubscribe|sandbox|checkout|admin|seller|ac
 /** يفتح صفحات الموقع كزائر، ثم يتبع روابطها الداخلية، ويبلغ عن كل صفحة معطلة أو بطيئة */
 async function crawl(): Promise<{ found: Found[]; pages: number; complete: boolean }> {
   if ((await getSettings()).maintenance) return { found: [], pages: 0, complete: false };
-  const base = `http://127.0.0.1:${process.env.PORT || 3000}`, stop = Date.now() + 45_000;
+  const base = NETLIFY ? env.appUrl : `http://127.0.0.1:${process.env.PORT || 3000}`, stop = Date.now() + (NETLIFY ? 30_000 : 45_000);
   const queue = ['/', '/market', '/explore', '/stores', '/sell', '/cart', '/login', '/register', '/forgot', '/contact', '/robots.txt', '/sitemap.xml', '/manifest.webmanifest'], from = new Map<string, string>();
   const seen = new Set(queue), bad: [string, string][] = [], slow: string[] = []; let pages = 0;
   const visit = async (p: string) => {
     const t = Date.now(); let why = '';
     try {
-      const r = await fetch(base + p, { redirect: 'manual', headers: { cookie: `zb_v=${BOT_VISITOR}`, 'user-agent': 'ZaboonMonitor' }, signal: AbortSignal.timeout(20_000) });
+      const r = await fetch(base + p, { redirect: 'manual', headers: { cookie: `zb_v=${BOT_VISITOR}`, 'user-agent': 'ZaboonMonitor' }, signal: AbortSignal.timeout(NETLIFY ? 15_000 : 20_000) });
       const body = await r.text(); pages++;
       if (r.status >= 400) why = String(r.status);
       else if (r.headers.get('content-type')?.includes('text/html')) for (const m of body.replace(/<script[\s\S]*?<\/script>/g, '').matchAll(/<a\b[^>]*?\bhref="(\/[^"#]*)/g)) {
@@ -132,8 +133,8 @@ async function crawl(): Promise<{ found: Found[]; pages: number; complete: boole
     } catch (e) { why = (e as Error).name === 'TimeoutError' ? 'timeout' : (e as Error).message; }
     if (why) bad.push([p, why]); else if (Date.now() - t > 6000) slow.push(`${p} (${((Date.now() - t) / 1000).toFixed(1)}s)`);
   };
-  // صفحة صفحة، لأن الخادم المجاني محدود ولا نريد إبطاء الزوار
-  while (queue.length && Date.now() < stop) await visit(queue.shift()!);
+  // صفحة صفحة على خادم واحد محدود، وأربع معًا على Netlify لأن كل صفحة دالة مستقلة
+  while (queue.length && Date.now() < stop) await Promise.all(queue.splice(0, NETLIFY ? 4 : 1).map(visit));
   const found: Found[] = bad.map(([p, why]) => ({
     key: `check:page:${sha256(p).slice(0, 24)}`, sev: 'HIGH' as const, path: p, href: p,
     ar: why === '404' ? `رابط مكسور: ${shown(p)}` : `صفحة لا تفتح: ${shown(p)}`, en: why === '404' ? `Broken link: ${p}` : `Page not loading: ${p}`,

@@ -1,0 +1,9 @@
+# نشر زَبون على Netlify. المفاتيح السرية تُضاف من لوحة Netlify، لا هنا.
+[build]
+  command = "npm run build:netlify"
+  publish = ".next"
+  # التحديث يستهلك من الرصيد المجاني، فلا نبني إن لم يتغير إلا التوثيق أو الاختبارات
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ':!docs' ':!tests' ':!.github' ':!README.md'"
+
+[build.environment]
+  NODE_VERSION = "22"
