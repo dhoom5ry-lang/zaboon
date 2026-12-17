@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
 import { action, bool, email, fail, id, int, text } from '@/lib/form';
 import { cartKey, clientIp, getUser, rateLimit, requireUser, visitorId, visitSource } from '@/lib/auth';
-import { cartProducts, checkout, LIVE, processWebhook, quote, repeatable } from '@/lib/orders';
+import { cartProducts, checkout, LIVE, payGroups, processWebhook, quote, repeatable } from '@/lib/orders';
 import { hmac, randomToken, signToken } from '@/lib/crypto';
 import { notify, notifyStaff } from '@/lib/notify';
 import { ownReadyFile } from '@/lib/storage';
@@ -58,7 +58,9 @@ const COUPON_MSG: Record<string, [string, string]> = {
 export const applyCoupon = action(async (fd) => {
   if (!(await rateLimit(`coupon:${await clientIp()}`, 30, 600))) fail('محاولات كثيرة. انتظر قليلًا.', 'Too many attempts. Wait a moment.');
   const code = text(fd, 'code', { min: 2, max: 40, ar: 'الكوبون', en: 'Coupon' }).toUpperCase();
-  const q = await quote(await cartProducts(await cartKey()), code, (await getUser())?.id ?? null);
+  const u = await getUser(), all = await Promise.all(payGroups(await cartProducts(await cartKey())).map((g) => quote(g.products, code, u?.id ?? null)));
+  if (!all.length) fail('سلتك فارغة', 'Your cart is empty');
+  const q = all.find((x) => !x.couponError) ?? all[0];
   if (q.couponError) { const [ar, en] = COUPON_MSG[q.couponError]; fail(q.couponMin ? `${ar} (${sar(q.couponMin, 'ar')})` : ar, q.couponMin ? `${en} (${sar(q.couponMin, 'en')})` : en, 'code'); }
   redirect(`/cart?coupon=${encodeURIComponent(code)}`);
 });
@@ -69,11 +71,11 @@ export const placeOrder = action(async (fd, t) => {
   if (!bool(fd, 'consent')) fail('وافق على بدء توفير المحتوى الرقمي فورًا لإتمام الشراء', 'Agree to immediate digital delivery to complete the purchase', 'consent');
   const key = id(fd, 'key');
   if (!/^[\w-]{20,60}$/.test(key)) fail('حدّث الصفحة ثم أعد المحاولة', 'Refresh the page and try again');
-  const r = await checkout(u, await cartKey(), id(fd, 'coupon') || null, key, t('أوافق على توفير المحتوى الرقمي فور الدفع، وأعلم أن حق فسخ العقد يسقط بعد ذلك ما لم يكن المنتج معيبًا أو مخالفًا لوصفه.', 'I agree to delivery of the digital content right after payment, and I understand the right to withdraw ends then unless the product is defective or not as described.'), await visitSource());
+  const r = await checkout(u, await cartKey(), id(fd, 'coupon') || null, key, t('أوافق على توفير المحتوى الرقمي فور الدفع، وأعلم أن حق فسخ العقد يسقط بعد ذلك ما لم يكن المنتج معيبًا أو مخالفًا لوصفه.', 'I agree to delivery of the digital content right after payment, and I understand the right to withdraw ends then unless the product is defective or not as described.'), await visitSource(), id(fd, 'payee'));
   if ('error' in r) {
     if (r.error === 'stock') fail(`نفد مخزون «${r.title}». احذفه من السلة ثم أكمل.`, `"${r.title}" is out of stock. Remove it to continue.`);
     const m: Record<string, [string, string]> = {
-      empty: ['سلتك فارغة', 'Your cart is empty'], own: ['لا يمكنك شراء منتجات متجرك', 'You cannot buy from your own store'], owned: ['أحد منتجات السلة موجود في مكتبتك. احذفه من السلة ثم أكمل.', 'One of these is already in your library. Remove it to continue.'],
+      empty: ['سلتك فارغة', 'Your cart is empty'], changed: ['تغيّرت طريقة الدفع لهذا المتجر. حدّث الصفحة ثم أعد المحاولة.', 'This store changed how it takes payment. Refresh and try again.'], own: ['لا يمكنك شراء منتجات متجرك', 'You cannot buy from your own store'], owned: ['أحد منتجات السلة موجود في مكتبتك. احذفه من السلة ثم أكمل.', 'One of these is already in your library. Remove it to continue.'],
       demo: ['في السلة منتج تجريبي غير معروض للبيع. احذفه ثم أكمل.', 'Your cart has a sample product that is not for sale. Remove it to continue.'],
       coupon: ['لم يعد الكوبون صالحًا لهذه السلة', 'The coupon no longer applies to this cart'], gateway: ['بوابة الدفع لا تستجيب الآن. لم يُسحب أي مبلغ.', 'The payment gateway is not responding. You were not charged.'],
     };

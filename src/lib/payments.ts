@@ -1,6 +1,6 @@
 import 'server-only';
 import { env } from './env';
-import { hmac, safeEqual } from './crypto';
+import { decrypt, hmac, safeEqual } from './crypto';
 
 export type PayResult = { ref: string; payId?: string; status: 'PAID' | 'FAILED' | 'PENDING'; amount: number; currency: string; method?: string; reason?: string };
 export type Gateway = {
@@ -14,10 +14,10 @@ export type Gateway = {
 };
 
 const API = process.env.MOYASAR_API_URL || 'https://api.moyasar.com/v1';
-async function moyasarCall(path: string, body?: object) {
+async function moyasarCall(key: string, path: string, body?: object) {
   const r = await fetch(API + path, {
     method: body ? 'POST' : 'GET',
-    headers: { Authorization: `Basic ${Buffer.from(env.moyasarKey + ':').toString('base64')}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Basic ${Buffer.from(key + ':').toString('base64')}`, 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body), cache: 'no-store', signal: AbortSignal.timeout(20_000),
   });
   const j = await r.json().catch(() => ({}));
@@ -26,10 +26,10 @@ async function moyasarCall(path: string, body?: object) {
 }
 
 /** ميسر: صفحة دفع مستضافة (مدى، فيزا، ماستركارد، Apple Pay، STC Pay بحسب تفعيل الحساب). لا تمر بيانات البطاقة بخوادمنا. */
-const moyasar: Gateway = {
+const moyasarWith = (key: string): Gateway => ({
   name: 'moyasar',
   async create(p) {
-    const j = await moyasarCall('/invoices', {
+    const j = await moyasarCall(key, '/invoices', {
       amount: p.amount, currency: 'SAR', description: p.description,
       callback_url: `${env.appUrl}/api/webhooks/moyasar`, success_url: p.returnUrl, back_url: p.backUrl, metadata: { payment_id: p.id },
     });
@@ -47,7 +47,7 @@ const moyasar: Gateway = {
     return null;
   },
   async fetch(ref) {
-    const j = await moyasarCall(`/invoices/${encodeURIComponent(ref)}`);
+    const j = await moyasarCall(key, `/invoices/${encodeURIComponent(ref)}`);
     const paid = (j.payments ?? []).find((x: { status: string }) => x.status === 'paid' || x.status === 'captured');
     const last = (j.payments ?? []).at(-1);
     const dead = ['canceled', 'expired', 'voided', 'failed'].includes(j.status);
@@ -56,8 +56,9 @@ const moyasar: Gateway = {
       amount: paid?.amount ?? j.amount, currency: j.currency, method: paid?.source?.company ?? paid?.source?.type, reason: last?.source?.message ?? (dead ? j.status : undefined),
     };
   },
-  async refund(p) { await moyasarCall(`/payments/${encodeURIComponent(p.payId)}/refund`, { amount: p.amount }); },
-};
+  async refund(p) { await moyasarCall(key, `/payments/${encodeURIComponent(p.payId)}/refund`, { amount: p.amount }); },
+});
+const moyasar = moyasarWith(env.moyasarKey);
 
 /** بوابة اختبار: تمر بنفس مسار الإشعار الموقّع والتحقق من الخادم، دون أموال حقيقية. */
 const sandbox: Gateway = {
@@ -80,3 +81,23 @@ const sandbox: Gateway = {
 
 export const gateways: Record<string, Gateway> = { moyasar, sandbox };
 export const gateway = () => gateways[env.paymentProvider] ?? sandbox;
+
+type Keys = { payEnabled: boolean; payLive: boolean; paySecretEncrypted: string | null };
+/** هل يدفع الزبون لحساب البائع مباشرة؟ المفاتيح التجريبية لا تُستخدم إلا ما دام الموقع كله تجريبيًا، وإلا حصل المشتري على المنتج بلا مقابل. */
+export const ownGateway = (s: Keys) => s.payEnabled && !!s.paySecretEncrypted && (s.payLive || env.paymentProvider === 'sandbox');
+export const storeGateway = (s: Keys) => moyasarWith(decrypt(s.paySecretEncrypted!));
+/** البوابة التي أُنشئت بها هذه الدفعة: حساب البائع أو حساب المنصة */
+export async function gatewayFor(pay: { provider: string; payeeStoreId: string | null }): Promise<Gateway> {
+  if (!pay.payeeStoreId) return gateways[pay.provider];
+  const { db } = await import('./db');
+  const s = await db.store.findUniqueOrThrow({ where: { id: pay.payeeStoreId }, select: { payEnabled: true, payLive: true, paySecretEncrypted: true } });
+  if (!s.paySecretEncrypted) throw new Error('store gateway keys are missing');
+  return storeGateway(s);
+}
+/** يجرّب المفتاح السري مع ميسر قبل حفظه */
+export async function checkMoyasarKey(key: string): Promise<'ok' | 'wrong' | 'down'> {
+  try {
+    const r = await fetch(`${API}/invoices?page=1`, { headers: { Authorization: `Basic ${Buffer.from(key + ':').toString('base64')}` }, cache: 'no-store', signal: AbortSignal.timeout(12_000) });
+    return r.ok ? 'ok' : r.status === 401 || r.status === 403 ? 'wrong' : 'down';
+  } catch { return 'down'; }
+}

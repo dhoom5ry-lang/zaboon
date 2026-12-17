@@ -207,6 +207,12 @@ model Store {
   socials         Json           @default("{}")
   oldSlugs        String[]       @default([])
   setup           Json           @default("{}")
+  bank            String?
+  /// بوابة ميسر الخاصة بالبائع. السري مشفّر، ويبقى بعد الإيقاف لأن استرداد الطلبات القديمة يحتاجه
+  payEnabled         Boolean     @default(false)
+  payLive            Boolean     @default(false)
+  payPublic          String?
+  paySecretEncrypted String?
   planId          String?
   planExpiresAt   DateTime?
   isDemo          Boolean        @default(false)
@@ -486,6 +492,8 @@ model Order {
   consentText    String
   source         String             @default("direct")
   isDemo         Boolean            @default(false)
+  /// دُفع مباشرة إلى حساب البائع في ميسر، فلا يدخل المبلغ محفظته
+  direct         Boolean            @default(false)
   createdAt      DateTime           @default(now())
   paidAt         DateTime?
   user           User               @relation(fields: [userId], references: [id])
@@ -529,6 +537,7 @@ model Payment {
   orderId       String?
   storeId       String?
   planId        String?
+  payeeStoreId  String?
   provider      String
   providerRef   String?        @unique
   providerPayId String?
@@ -584,6 +593,9 @@ model Withdrawal {
   amount    Int
   status    WithdrawalStatus @default(REQUESTED)
   ibanLast4 String
+  bank          String?
+  ibanEncrypted String?
+  ibanName      String?
   reference String?
   note      String?
   createdAt DateTime         @default(now())

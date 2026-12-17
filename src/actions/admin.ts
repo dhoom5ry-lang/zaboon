@@ -7,7 +7,7 @@ import { action, bool, fail, id, int, link, money, optInt, optMoney, text, when,
 import { audit, requirePerm, resetLink } from '@/lib/auth';
 import { decrypt, randomToken } from '@/lib/crypto';
 import { notify, notifyMany, sendEmail } from '@/lib/notify';
-import { decideWithdrawal, refundItem } from '@/lib/orders';
+import { decideWithdrawal, refundItem, walletOf } from '@/lib/orders';
 import { ownReadyFile } from '@/lib/storage';
 import { recount } from '@/lib/reviews';
 import { defaults, getSettings } from '@/lib/settings';
@@ -86,8 +86,10 @@ export const decideSeller = action(async (fd, t) => {
 export const revealIban = action(async (fd) => {
   const me = await requirePerm('finance');
   const s = await db.store.findUniqueOrThrow({ where: { id: id(fd) } });
+  // حساب الطلب نفسه، فقد يغيّر البائع حسابه بعد إرساله
+  const w = id(fd, 'withdrawal') ? await db.withdrawal.findFirst({ where: { id: id(fd, 'withdrawal'), storeId: s.id } }) : null;
   await audit(me, 'store.iban_viewed', s.slug);
-  return { ok: `${decrypt(s.ibanEncrypted)} · ${s.ibanName}` };
+  return { ok: `${decrypt(w?.ibanEncrypted ?? s.ibanEncrypted)} · ${w?.ibanName ?? s.ibanName}` };
 });
 
 export const decideProduct = action(async (fd, t) => {
@@ -341,4 +343,16 @@ export const issueOp = action(async (fd, t) => {
   await audit(me, `issue.${status!.toLowerCase()}`, x.titleAr);
   revalidatePath('/admin', 'layout');
   return { ok: t('تم', 'Done') };
+});
+
+/** بائع بوابته الخاصة سدّد ما عليه من عمولة */
+export const settleDues = action(async (fd, t) => {
+  const me = await requirePerm('finance'); const s = await db.store.findUniqueOrThrow({ where: { id: id(fd) } });
+  const amount = money(fd, 'amount', 'المبلغ', 'Amount'), { dues } = await walletOf(s.id);
+  if (amount <= 0 || amount > dues) fail(`المبلغ بين 1 هللة و${sar(dues, 'ar')}`, `Enter up to ${sar(dues, 'en')}`, 'amount');
+  await db.ledgerEntry.create({ data: { storeId: s.id, type: 'ADJUSTMENT', amount, availableAt: new Date(), note: 'سداد عمولة زَبون' } });
+  await audit(me, 'store.dues_settled', s.slug, { amount });
+  await notify(s.ownerId, { type: 'finance', ar: `سُجّل سداد عمولة ${sar(amount, 'ar')}`, en: `Fee payment of ${sar(amount, 'en')} recorded`, href: '/seller/wallet' });
+  revalidatePath('/admin/sellers');
+  return { ok: t('سُجّل السداد', 'Payment recorded') };
 });

@@ -7,7 +7,9 @@ import { audit, rateLimit, requireSeller, requireUser } from '@/lib/auth';
 import { encrypt, validSaudiIban, verifyPassword } from '@/lib/crypto';
 import { ownReadyFile } from '@/lib/storage';
 import { notify, notifyMany, notifyStaff } from '@/lib/notify';
-import { payForPlan, requestWithdrawal } from '@/lib/orders';
+import { payForPlan, requestWithdrawal, type BankAccount } from '@/lib/orders';
+import { checkMoyasarKey } from '@/lib/payments';
+import { BANKS, bankOfIban } from '@/lib/banks';
 import { currentPrice, sar, slugify } from '@/lib/format';
 import { linkFrom, reserved } from '@/lib/store-link';
 import { searchTextOf } from '@/lib/catalog';
@@ -49,7 +51,7 @@ export const applySeller = action(async (fd, t) => {
   const data = {
     name, slug: await freeSlug(slug, 'store', u.store?.id), entityType, registrationNo: registrationNo || null, phone,
     description: f.description(), legalName: f.legalName(),
-    ibanEncrypted: encrypt(iban), ibanLast4: iban.slice(-4), ibanName: f.ibanName(),
+    bank: bankOfIban(iban), ibanEncrypted: encrypt(iban), ibanLast4: iban.slice(-4), ibanName: f.ibanName(),
     termsAcceptedAt: new Date(), status: 'PENDING' as const, rejectReason: null,
   };
   if (u.store) await db.store.update({ where: { id: u.store.id }, data }); else await db.store.create({ data: { ...data, ownerId: u.id } });
@@ -255,6 +257,27 @@ export const saveStore = action(async (fd, t) => {
   return { ok: t('حُفظت بيانات المتجر', 'Store saved') };
 });
 
+/** من يملك جلسة مفتوحة فقط لا يكفي ليحوّل أرباح المتجر إلى حساب آخر */
+async function confirmPassword(fd: FormData, user: { id: string; passwordHash: string }) {
+  if (!(await rateLimit(`iban:${user.id}`, 5, 900))) fail('محاولات كثيرة. انتظر ربع ساعة.', 'Too many attempts. Wait 15 minutes.', 'password');
+  if (!(await verifyPassword(id(fd, 'password'), user.passwordHash))) fail('كلمة المرور غير صحيحة', 'Wrong password', 'password');
+}
+/** حساب بنكي جديد من النموذج، أو null إن تركه البائع فارغًا ليستخدم المحفوظ */
+async function bankFrom(fd: FormData, user: { id: string; passwordHash: string }, store: Store): Promise<BankAccount | null> {
+  const iban = id(fd, 'iban').replace(/\s/g, '').toUpperCase(), bank = id(fd, 'bank');
+  if (!iban && !bank && !id(fd, 'ibanName').trim()) return null;
+  checkAll(() => bank in BANKS || fail('اختر البنك', 'Choose a bank', 'bank'), () => text(fd, 'ibanName', { min: 4, max: 100, ar: 'اسم صاحب الحساب', en: 'Account holder' }),
+    () => validSaudiIban(iban) || fail('رقم الآيبان غير صحيح. يبدأ بـ SA ويتبعه 22 رقمًا.', 'Invalid IBAN. It starts with SA followed by 22 digits.', 'iban'));
+  const real = bankOfIban(iban);
+  if (real !== bank && real !== 'other') fail(`هذا الآيبان يتبع ${BANKS[real].ar}. صحّح البنك أو الرقم`, `This IBAN belongs to ${BANKS[real].en}. Correct the bank or the number`, 'bank');
+  await confirmPassword(fd, user);
+  return { bank, ibanEncrypted: encrypt(iban), ibanLast4: iban.slice(-4), ibanName: id(fd, 'ibanName').trim() };
+}
+async function bankChanged(user: { id: string; email: string }, store: Store, to: BankAccount) {
+  await audit(user, 'store.iban_changed', store.slug, { last4: to.ibanLast4 });
+  await notify(user.id, { type: 'finance', ar: `تغيّر الحساب البنكي لمتجرك إلى المنتهي بـ ${to.ibanLast4}. إن لم تكن أنت فتواصل معنا فورًا`, en: `Your payout account now ends in ${to.ibanLast4}. If this was not you, contact us now`, href: '/seller/setup/payout', email: true });
+}
+
 /** يحفظ خطوة واحدة من تجهيز المتجر ويعلّمها مكتملة */
 export const saveSetup = action(async (fd) => {
   const { user, store } = await requireSeller(); const step = id(fd, 'step'); let data: Prisma.StoreUpdateInput = {};
@@ -269,16 +292,23 @@ export const saveSetup = action(async (fd) => {
       data = { slug, oldSlugs: [...new Set([...store.oldSlugs, store.slug])].filter((x) => x !== slug).slice(-10) };
     }
   } else if (step === 'payout') {
-    const iban = id(fd, 'iban').replace(/\s/g, '').toUpperCase(), holder = id(fd, 'ibanName').trim();
-    if (iban || holder) {
-      checkAll(() => validSaudiIban(iban) || fail('رقم الآيبان غير صحيح. يبدأ بـ SA ويتبعه 22 رقمًا.', 'Invalid IBAN. It starts with SA followed by 22 digits.', 'iban'), () => text(fd, 'ibanName', { min: 4, max: 100, ar: 'اسم صاحب الحساب', en: 'Account holder' }));
-      // من يملك جلسة مفتوحة فقط لا يكفي ليحوّل أرباح المتجر إلى حساب آخر
-      if (!(await rateLimit(`iban:${user.id}`, 5, 900))) fail('محاولات كثيرة. انتظر ربع ساعة.', 'Too many attempts. Wait 15 minutes.', 'password');
-      if (!(await verifyPassword(id(fd, 'password'), user.passwordHash))) fail('كلمة المرور غير صحيحة', 'Wrong password', 'password');
-      if (await db.withdrawal.count({ where: { storeId: store.id, status: 'REQUESTED' } })) fail('لديك طلب سحب قيد المراجعة. غيّر الحساب بعد اكتماله.', 'A withdrawal is in review. Change the account after it completes.', 'iban');
-      data = { ibanEncrypted: encrypt(iban), ibanLast4: iban.slice(-4), ibanName: holder };
-      await audit(user, 'store.iban_changed', store.slug, { last4: iban.slice(-4) });
-      await notify(user.id, { type: 'finance', ar: `تغيّر الحساب البنكي لمتجرك إلى المنتهي بـ ${iban.slice(-4)}. إن لم تكن أنت فتواصل معنا فورًا`, en: `Your payout account now ends in ${iban.slice(-4)}. If this was not you, contact us now`, href: '/seller/setup/payout', email: true });
+    const to = await bankFrom(fd, user, store);
+    if (to) { data = to; await bankChanged(user, store, to); }
+  } else if (step === 'gateway') {
+    const pk = id(fd, 'pk').trim(), sk = id(fd, 'sk').trim();
+    if (id(fd, 'mode') !== 'own') data = { payEnabled: false };
+    else if (!pk && !sk && store.paySecretEncrypted) data = { payEnabled: true };
+    else {
+      checkAll(() => /^pk_(test|live)_\w{8,}$/.test(pk) || fail('المفتاح العام يبدأ بـ pk_live_ أو pk_test_', 'The publishable key starts with pk_live_ or pk_test_', 'pk'), () => /^sk_(test|live)_\w{8,}$/.test(sk) || fail('المفتاح السري يبدأ بـ sk_live_ أو sk_test_', 'The secret key starts with sk_live_ or sk_test_', 'sk'));
+      if (pk.slice(3, 7) !== sk.slice(3, 7)) fail('أحد المفتاحين تجريبي والآخر حقيقي. انسخهما من القسم نفسه', 'One key is test and the other is live. Copy both from the same section', 'sk');
+      await confirmPassword(fd, user);
+      const r = await checkMoyasarKey(sk);
+      if (r === 'wrong') fail('ميسر رفض المفتاح السري. انسخه مرة أخرى من لوحة ميسر', 'Moyasar rejected the secret key. Copy it again from the dashboard', 'sk');
+      if (r === 'down') fail('ميسر لا يستجيب الآن، فلم نقدر نتأكد من المفتاح. جرّب بعد دقائق', 'Moyasar is not responding, so the key could not be checked. Try again shortly', 'sk');
+      const payLive = sk.startsWith('sk_live_');
+      data = { payEnabled: true, payLive, payPublic: pk, paySecretEncrypted: encrypt(sk) };
+      await audit(user, 'store.gateway_changed', store.slug, { live: payLive, key: pk.slice(-4) });
+      await notify(user.id, { type: 'finance', ar: 'تغيّرت مفاتيح بوابة الدفع لمتجرك. إن لم تكن أنت فتواصل معنا فورًا', en: 'Your store payment keys changed. If this was not you, contact us now', href: '/seller/setup/gateway', email: true });
     }
   } else if (step !== 'share') fail('خطوة غير معروفة', 'Unknown step');
   const was = store.slug;
@@ -308,9 +338,11 @@ export const toggleCoupon = action(async (fd) => {
 export const withdraw = action(async (fd, t) => {
   const { user, store } = await requireSeller();
   const amount = money(fd, 'amount', 'المبلغ', 'Amount');
-  const r = await requestWithdrawal(store.id, amount);
+  const to = await bankFrom(fd, user, store);
+  const r = await requestWithdrawal(store.id, amount, to ?? undefined);
   if ('error' in r) { const s = await getSettings(); if (r.error === 'min') fail(`أقل مبلغ للسحب ${sar(s.minWithdrawal, 'ar')}`, `Minimum withdrawal is ${sar(s.minWithdrawal, 'en')}`, 'amount'); else fail('المبلغ أكبر من رصيدك المتاح للسحب', 'That is more than your available balance', 'amount'); }
   await audit(user, 'withdrawal.request', store.id, { amount });
+  if (to) { await db.store.update({ where: { id: store.id }, data: to }); await bankChanged(user, store, to); }
   await notifyStaff(['FINANCE'], { type: 'withdrawal', ar: `طلب سحب ${sar(amount, 'ar')} من ${store.name}`, en: `${store.name} requested ${sar(amount, 'en')}`, href: '/admin/withdrawals' });
   revalidatePath('/seller/wallet');
   return { ok: t('أُرسل طلب السحب', 'Withdrawal requested') };

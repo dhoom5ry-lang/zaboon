@@ -2,10 +2,12 @@ import 'server-only';
 import crypto from 'node:crypto';
 import { db, type Tx } from './db';
 import { env } from './env';
-import { gateway, gateways } from './payments';
+import { gateway, gatewayFor, gateways, ownGateway, storeGateway } from './payments';
 import { currentPrice, sar } from './format';
 import { getSettings } from './settings';
 import { notify, notifyStaff } from './notify';
+import { bankOfIban } from './banks';
+import { decrypt } from './crypto';
 import { recordError } from './monitor';
 import { assignCode, releaseCodes, reserveCode, stockOf } from './codes';
 import { PrismaClientKnownRequestError } from '@/generated/prisma/internal/prismaNamespace';
@@ -23,6 +25,14 @@ export async function cartProducts(key: string) {
     include: { product: { include: { store: { include: { plan: true } }, category: true, images: { orderBy: { position: 'asc' }, take: 1 } } } },
   });
   return rows.map((r) => r.product);
+}
+/** صاحب الحساب الذي يستقبل ثمن المنتج: البائع نفسه إن ربط بوابته، وإلا المنصة */
+export const payeeOf = (p: CartProduct) => (ownGateway(p.store) ? p.storeId : 'platform');
+/** كل حساب مستقبِل يُدفع له وحده، لأن العملية الواحدة لا تدخل حسابين */
+export function payGroups(ps: CartProduct[]) {
+  const m = new Map<string, CartProduct[]>();
+  for (const p of ps) m.set(payeeOf(p), [...(m.get(payeeOf(p)) ?? []), p]);
+  return [...m].map(([payee, products]) => ({ payee, products }));
 }
 class OutOfStock extends Error { constructor(public title: string) { super('out of stock'); } }
 /** الأكواد المدفوعة تُشترى أكثر من مرة، وكل مرة كود جديد */
@@ -75,30 +85,31 @@ const orderNumber = () => {
   return `ZB-${d}-${crypto.randomInt(36 ** 5).toString(36).toUpperCase().padStart(5, '0')}`;
 };
 
-export async function checkout(user: User, key: string, couponCode: string | null, idempotencyKey: string, consentText: string, source = 'direct'): Promise<{ redirect: string } | { error: string; title?: string }> {
+export async function checkout(user: User, key: string, couponCode: string | null, idempotencyKey: string, consentText: string, source = 'direct', payee = ''): Promise<{ redirect: string } | { error: string; title?: string }> {
   const again = await db.order.findUnique({ where: { idempotencyKey }, include: { payments: true } });
   if (again) return again.userId !== user.id ? { error: 'invalid' } : { redirect: again.status === 'PENDING' ? again.payments[0]?.url ?? `/checkout/result/${again.id}` : `/checkout/result/${again.id}` };
 
-  const products = await cartProducts(key);
-  if (!products.length) return { error: 'empty' };
+  const groups = payGroups(await cartProducts(key)), group = payee ? groups.find((g) => g.payee === payee) : groups[0];
+  if (!group) return { error: groups.length ? 'changed' : 'empty' };
+  const products = group.products, own = group.payee === 'platform' ? null : products[0].store;
   if (products.some((p) => p.store.ownerId === user.id)) return { error: 'own' };
   const owned = await db.entitlement.findFirst({ where: { userId: user.id, revokedAt: null, productId: { in: products.filter((p) => !repeatable(p)).map((p) => p.id) } }, include: { product: true } });
   if (owned) return { error: 'owned' };
   // لا تُباع منتجات العرض بأموال حقيقية أبدًا
-  if (gateway().name !== 'sandbox' && products.some((p) => p.isDemo)) return { error: 'demo' };
+  const gw = own ? storeGateway(own) : gateway(), real = own ? own.payLive : gw.name !== 'sandbox';
+  if (real && products.some((p) => p.isDemo)) return { error: 'demo' };
   const q = await quote(products, couponCode, user.id);
   if (couponCode && q.couponError) return { error: 'coupon' };
 
-  const gw = gateway();
   let order;
   try {
     order = await db.$transaction(async (tx) => {
       const made = await tx.order.create({
       data: {
         number: orderNumber(), userId: user.id, idempotencyKey, subtotal: q.subtotal, discount: q.discount, total: q.total, vatBps: q.vatBps, vatAmount: q.vatAmount,
-        couponId: q.coupon?.id, couponCode: q.coupon?.code, consentAt: new Date(), consentText, source, isDemo: gw.name === 'sandbox',
+        couponId: q.coupon?.id, couponCode: q.coupon?.code, consentAt: new Date(), consentText, source, isDemo: !real, direct: !!own && q.total > 0,
         items: { create: q.lines.map((l) => ({ productId: l.product.id, storeId: l.product.storeId, title: l.product.title, license: l.product.license, price: l.price, discount: l.discount, paid: l.paid, commissionBps: l.commissionBps, commission: l.commission, sellerNet: l.sellerNet })) },
-        payments: { create: { provider: q.total === 0 ? 'free' : gw.name, amount: q.total } },
+        payments: { create: { provider: q.total === 0 ? 'free' : gw.name, amount: q.total, payeeStoreId: q.total === 0 ? null : own?.id } },
       },
       include: { payments: true },
       });
@@ -107,7 +118,7 @@ export async function checkout(user: User, key: string, couponCode: string | nul
     });
   } catch (e) {
     if (e instanceof OutOfStock) return { error: 'stock', title: e.title };
-    if (e instanceof PrismaClientKnownRequestError && e.code === 'P2002') return checkout(user, key, couponCode, idempotencyKey, consentText, source);
+    if (e instanceof PrismaClientKnownRequestError && e.code === 'P2002') return checkout(user, key, couponCode, idempotencyKey, consentText, source, payee);
     throw e;
   }
   const pay = order.payments[0];
@@ -141,7 +152,7 @@ export async function payForPlan(user: User, storeId: string, planId: string) {
 export async function syncPayment(providerRef: string): Promise<string> {
   const pay = await db.payment.findUnique({ where: { providerRef } });
   if (!pay) return 'unknown payment';
-  const r = await gateways[pay.provider].fetch(providerRef);
+  const r = await (await gatewayFor(pay)).fetch(providerRef);
   if (r.status === 'PENDING') return 'pending';
   if (r.status === 'FAILED') {
     const u = await db.payment.updateMany({ where: { id: pay.id, status: 'INITIATED' }, data: { status: 'FAILED', failureReason: r.reason } });
@@ -184,7 +195,9 @@ async function fulfil(tx: Tx, orderId: string, now: Date, holdDays: number) {
   for (const it of order.items) {
     const ids = [it.productId, ...it.product.bundleItems.map((b) => b.productId)];
     await tx.entitlement.createMany({ data: ids.map((productId) => ({ userId: order.userId, productId, orderItemId: it.id })), skipDuplicates: true });
-    if (it.sellerNet > 0) await tx.ledgerEntry.create({ data: { storeId: it.storeId, type: 'SALE', amount: it.sellerNet, availableAt: new Date(now.getTime() + holdDays * 864e5), orderItemId: it.id, note: it.title } });
+    // الدفع المباشر: المبلغ عند البائع أصلًا، فلا يُسجَّل إلا ما عليه (أو ما له) من العمولة
+    if (order.direct) { if (it.commission && !order.isDemo) await tx.ledgerEntry.create({ data: { storeId: it.storeId, type: 'ADJUSTMENT', amount: -it.commission, availableAt: now, orderItemId: it.id, note: `عمولة زَبون: ${it.title}` } }); }
+    else if (it.sellerNet > 0) await tx.ledgerEntry.create({ data: { storeId: it.storeId, type: 'SALE', amount: it.sellerNet, availableAt: new Date(now.getTime() + holdDays * 864e5), orderItemId: it.id, note: it.title } });
     if (it.product.delivery === 'CODE') await assignCode(tx, it, order.userId);
     await tx.product.update({ where: { id: it.productId }, data: { salesCount: { increment: 1 } } });
   }
@@ -224,13 +237,15 @@ async function afterPaid(order: Awaited<ReturnType<typeof fulfil>>, reward: numb
 
 export async function processWebhook(provider: string, raw: string, headers: Headers): Promise<{ status: number; result: string }> {
   const gw = gateways[provider];
-  if (!gw || provider !== env.paymentProvider) return { status: 404, result: 'unknown provider' };
+  // بوابات البائعين من ميسر تعمل حتى إن كانت بوابة المنصة تجريبية
+  if (!gw || (provider !== env.paymentProvider && provider !== 'moyasar')) return { status: 404, result: 'unknown provider' };
   const ev = await gw.verifyWebhook(raw, headers);
   if (!ev) return { status: 401, result: 'invalid signature' };
   // createMany بدل upsert: إشعاران متزامنان بالهوية نفسها لا يسببان خطأ
   await db.paymentEvent.createMany({ data: { provider, eventId: ev.eventId, type: ev.type, payload: ev.payload as Prisma.InputJsonValue }, skipDuplicates: true });
   const row = await db.paymentEvent.findUniqueOrThrow({ where: { provider_eventId: { provider, eventId: ev.eventId } } });
-  if (row.result && row.result !== 'pending') return { status: 200, result: 'duplicate' };
+  // ما لم ينتهِ بنجاح يُفحص من جديد عند كل إشعار، لأن إشعارًا كاذبًا أو مبكرًا بالهوية نفسها لا يجوز أن يحجب الدفع الصحيح
+  if (['paid', 'already processed', 'plan activated', 'ignored'].includes(row.result ?? '')) return { status: 200, result: 'duplicate' };
   const result = ev.ref ? await syncPayment(ev.ref) : 'ignored';
   await db.paymentEvent.update({ where: { id: row.id }, data: { result } });
   return { status: 200, result };
@@ -240,10 +255,10 @@ export async function processWebhook(provider: string, raw: string, headers: Hea
 export async function refundItem(itemId: string, reason: string) {
   const claim = await db.orderItem.updateMany({ where: { id: itemId, refundedAt: null, order: { status: { in: ['PAID', 'PARTIALLY_REFUNDED'] } } }, data: { refundedAt: new Date() } });
   if (!claim.count) return { error: 'not refundable' };
-  const it = await db.orderItem.findUniqueOrThrow({ where: { id: itemId }, include: { order: { include: { payments: { where: { status: { in: ['PAID', 'PARTIALLY_REFUNDED'] } } } } }, store: true, ledger: { where: { type: 'SALE' } } } });
+  const it = await db.orderItem.findUniqueOrThrow({ where: { id: itemId }, include: { order: { include: { payments: { where: { status: { in: ['PAID', 'PARTIALLY_REFUNDED'] } } } } }, store: true, ledger: { where: { type: { in: ['SALE', 'ADJUSTMENT'] } } } } });
   const pay = it.order.payments[0];
   if (it.paid > 0) {
-    try { await gateways[pay.provider].refund({ payId: pay.providerPayId!, amount: it.paid }); } catch (e) {
+    try { await (await gatewayFor(pay)).refund({ payId: pay.providerPayId!, amount: it.paid }); } catch (e) {
       await db.orderItem.update({ where: { id: itemId }, data: { refundedAt: null } });
       return { error: (e as Error).message };
     }
@@ -255,11 +270,12 @@ export async function refundItem(itemId: string, reason: string) {
     if (pay) await tx.payment.update({ where: { id: pay.id }, data: { refunded: { increment: it.paid }, status: all ? 'REFUNDED' : 'PARTIALLY_REFUNDED' } });
     await tx.entitlement.updateMany({ where: { orderItemId: it.id }, data: { revokedAt: new Date() } });
     await tx.productCode.updateMany({ where: { orderItemId: it.id }, data: { revokedAt: new Date() } }); // لا يعود للمخزون لأن المشتري ربما رآه
-    if (it.sellerNet > 0) await tx.ledgerEntry.create({ data: { storeId: it.storeId, type: 'REFUND', amount: -it.sellerNet, availableAt: it.ledger[0]?.availableAt ?? new Date(), orderItemId: it.id, note: reason } });
+    if (it.order.direct) { if (it.ledger[0]) await tx.ledgerEntry.create({ data: { storeId: it.storeId, type: 'REFUND', amount: -it.ledger[0].amount, availableAt: new Date(), orderItemId: it.id, note: reason } }); }
+    else if (it.sellerNet > 0) await tx.ledgerEntry.create({ data: { storeId: it.storeId, type: 'REFUND', amount: -it.sellerNet, availableAt: it.ledger[0]?.availableAt ?? new Date(), orderItemId: it.id, note: reason } });
     await tx.product.update({ where: { id: it.productId }, data: { salesCount: { decrement: 1 } } });
   });
   await notify(it.order.userId, { type: 'refund', ar: `تم استرداد ${sar(it.paid, 'ar')} عن «${it.title}»`, en: `${sar(it.paid, 'en')} refunded for "${it.title}"`, href: `/account/orders/${it.orderId}`, email: true });
-  await notify(it.store.ownerId, { type: 'refund', ar: `استرداد على «${it.title}» وخصم ${sar(it.sellerNet, 'ar')} من مستحقاتك`, en: `Refund on "${it.title}". ${sar(it.sellerNet, 'en')} deducted from your balance`, href: '/seller/wallet' });
+  await notify(it.store.ownerId, { type: 'refund', ar: `استرداد على «${it.title}» ${it.order.direct ? 'من حسابك في ميسر' : `وخصم ${sar(it.sellerNet, 'ar')} من مستحقاتك`}`, en: `Refund on "${it.title}". ${it.order.direct ? 'Returned from your Moyasar account' : `${sar(it.sellerNet, 'en')} deducted from your balance`}`, href: '/seller/wallet' });
   return { ok: true as const };
 }
 
@@ -271,10 +287,11 @@ export async function walletOf(storeId: string, client: Tx = db) {
   const sales = await client.orderItem.aggregate({ where: { storeId, refundedAt: null, order: { status: { in: ['PAID', 'PARTIALLY_REFUNDED'] } } }, _sum: { paid: true, commission: true, sellerNet: true }, _count: true });
   const withdrawn = await client.withdrawal.aggregate({ where: { storeId, status: 'PAID' }, _sum: { amount: true } });
   const t = total._sum.amount ?? 0, a = Math.min(avail._sum.amount ?? 0, t);
-  return { available: Math.max(0, a), balance: t, pending: Math.max(0, t - Math.max(0, a)), gross: sales._sum.paid ?? 0, commission: sales._sum.commission ?? 0, net: sales._sum.sellerNet ?? 0, count: sales._count, withdrawn: withdrawn._sum.amount ?? 0 };
+  return { available: Math.max(0, a), dues: Math.max(0, -t), balance: t, pending: Math.max(0, t - Math.max(0, a)), gross: sales._sum.paid ?? 0, commission: sales._sum.commission ?? 0, net: sales._sum.sellerNet ?? 0, count: sales._count, withdrawn: withdrawn._sum.amount ?? 0 };
 }
 
-export async function requestWithdrawal(storeId: string, amount: number) {
+export type BankAccount = { bank: string; ibanEncrypted: string; ibanLast4: string; ibanName: string };
+export async function requestWithdrawal(storeId: string, amount: number, to?: BankAccount) {
   const s = await getSettings();
   if (amount < s.minWithdrawal) return { error: 'min' as const };
   return db.$transaction(async (tx) => {
@@ -282,7 +299,7 @@ export async function requestWithdrawal(storeId: string, amount: number) {
     const w = await walletOf(storeId, tx);
     if (amount > w.available) return { error: 'balance' as const };
     const store = await tx.store.findUniqueOrThrow({ where: { id: storeId } });
-    const row = await tx.withdrawal.create({ data: { storeId, amount, ibanLast4: store.ibanLast4 } });
+    const row = await tx.withdrawal.create({ data: { storeId, amount, ...(to ?? { bank: store.bank ?? bankOfIban(decrypt(store.ibanEncrypted)), ibanEncrypted: store.ibanEncrypted, ibanLast4: store.ibanLast4, ibanName: store.ibanName }) } });
     await tx.ledgerEntry.create({ data: { storeId, type: 'WITHDRAWAL', amount: -amount, availableAt: new Date(), withdrawalId: row.id } });
     return { ok: true as const, id: row.id };
   });
