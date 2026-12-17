@@ -11,6 +11,6 @@ export async function GET(req: Request) {
   if (!(await rateLimit(`store-name:${await clientIp()}`, 60, 60))) return json({ error: 'slow down' }, 429);
   const s = slugify(new URL(req.url).searchParams.get('q') ?? '');
   if (reserved(s)) return json({ slug: s, free: false });
-  const hit = await db.store.findUnique({ where: { slug: s }, select: { ownerId: true } });
-  return json({ slug: s, free: !hit || hit.ownerId === u.id });
+  const hit = await db.store.findFirst({ where: { OR: [{ slug: s }, { oldSlugs: { has: s } }], ownerId: { not: u.id } }, select: { ownerId: true } });
+  return json({ slug: s, free: !hit });
 }

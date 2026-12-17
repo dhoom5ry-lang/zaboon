@@ -3,10 +3,10 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
 import { action, bool, checkAll, fail, id, int, lines, money, optInt, optMoney, text, when } from '@/lib/form';
-import { audit, requireSeller, requireUser } from '@/lib/auth';
-import { encrypt, validSaudiIban } from '@/lib/crypto';
+import { audit, rateLimit, requireSeller, requireUser } from '@/lib/auth';
+import { encrypt, validSaudiIban, verifyPassword } from '@/lib/crypto';
 import { ownReadyFile } from '@/lib/storage';
-import { notifyMany, notifyStaff } from '@/lib/notify';
+import { notify, notifyMany, notifyStaff } from '@/lib/notify';
 import { payForPlan, requestWithdrawal } from '@/lib/orders';
 import { currentPrice, sar, slugify } from '@/lib/format';
 import { linkFrom, reserved } from '@/lib/store-link';
@@ -14,13 +14,13 @@ import { searchTextOf } from '@/lib/catalog';
 import { getSettings } from '@/lib/settings';
 import { planOf } from '@/lib/plans';
 import { addCodes } from '@/lib/codes';
-import type { Store } from '@/generated/prisma/client';
+import type { Prisma, Store } from '@/generated/prisma/client';
 
 async function freeSlug(base: string, model: 'store' | 'product', selfId?: string) {
   const root = slugify(base) || model, store = model === 'store';
   for (let i = 0; ; i++) {
     const s = i ? `${root}-${i + 1}` : root;
-    const hit = model === 'store' ? await db.store.findUnique({ where: { slug: s } }) : await db.product.findUnique({ where: { slug: s } });
+    const hit = model === 'store' ? await db.store.findFirst({ where: { OR: [{ slug: s }, { oldSlugs: { has: s } }] } }) : await db.product.findUnique({ where: { slug: s } });
     if ((!hit || hit.id === selfId) && !(store && reserved(s))) return s;
   }
 }
@@ -38,14 +38,14 @@ export const applySeller = action(async (fd, t) => {
   const entityType = ['individual', 'freelance', 'company'].includes(id(fd, 'entityType')) ? id(fd, 'entityType') : 'individual';
   const registrationNo = text(fd, 'registrationNo', { max: 40, ar: 'رقم السجل أو الوثيقة', en: 'Registration number' });
   const iban = id(fd, 'iban').replace(/\s/g, '').toUpperCase();
-  const wanted = slugify(id(fd, 'slug')), taken = () => fail('رابط المتجر محجوز أو قصير. جرّب اسمًا آخر', 'That store link is taken or too short. Try another', 'slug');
-  checkAll(...Object.values(f), () => wanted && reserved(wanted) && taken(), () => entityType === 'individual' || registrationNo.length >= 6 || fail('أدخل رقم السجل التجاري أو وثيقة العمل الحر', 'Enter your commercial registration or freelance document number', 'registrationNo'),
+  const wanted = slugify(id(fd, 'slug'));
+  checkAll(...Object.values(f), () => wanted && reserved(wanted) && linkTaken(), () => entityType === 'individual' || registrationNo.length >= 6 || fail('أدخل رقم السجل التجاري أو وثيقة العمل الحر', 'Enter your commercial registration or freelance document number', 'registrationNo'),
     () => validSaudiIban(iban) || fail('رقم الآيبان غير صحيح. يبدأ بـ SA ويتبعه 22 رقمًا.', 'Invalid IBAN. It starts with SA followed by 22 digits.', 'iban'),
     () => bool(fd, 'terms') || fail('وافق على اتفاقية البائعين للمتابعة', 'Accept the seller agreement to continue', 'terms'));
   const name = f.name(), phone = f.phone();
   const slug = wanted || linkFrom(name) || 'store';
   // من اختار رابطًا بنفسه يُبلَّغ إن كان محجوزًا، ولا نغيّره دون علمه
-  if (wanted && (await db.store.count({ where: { slug: wanted, ownerId: { not: u.id } } }))) taken();
+  if (wanted && (await slugUsed(wanted, u.id))) linkTaken();
   const data = {
     name, slug: await freeSlug(slug, 'store', u.store?.id), entityType, registrationNo: registrationNo || null, phone,
     description: f.description(), legalName: f.legalName(),
@@ -229,18 +229,62 @@ export const publishUpdate = action(async (fd, t) => {
   return { ok: t('نُشر التحديث وأُشعر المشترون', 'Update published and buyers notified') };
 });
 
-export const saveStore = action(async (fd, t) => {
-  const { user, store } = await requireSeller();
-  const socials: Record<string, string> = {};
+const storeName = (fd: FormData) => text(fd, 'name', { min: 2, max: 50, ar: 'اسم المتجر', en: 'Store name' });
+function socialsOf(fd: FormData) {
+  const out: Record<string, string> = {};
   for (const k of ['x', 'instagram', 'tiktok', 'youtube', 'behance']) {
     const v = id(fd, k).trim().replace(/^@/, '');
-    if (v) { if (!/^[\w.-]{2,40}$/.test(v)) fail(`${k}: اكتب اسم الحساب فقط دون رابط`, `${k}: enter the handle only`, k); socials[k] = v; }
+    if (v) { if (!/^[\w.-]{2,40}$/.test(v)) fail(`${k}: اكتب اسم الحساب فقط دون رابط`, `${k}: enter the handle only`, k); out[k] = v; }
   }
+  return out;
+}
+async function lookOf(fd: FormData, userId: string, accent0: string) {
   const accent = id(fd, 'accent');
-  const img = async (k: string) => { const v = id(fd, k); return v && (await ownReadyFile(v, user.id, 'STORE_IMAGE')) ? v : undefined; };
-  await db.store.update({ where: { id: store.id }, data: { name: text(fd, 'name', { min: 2, max: 50, ar: 'اسم المتجر', en: 'Store name' }), description: text(fd, 'description', { max: 600, ar: 'الوصف', en: 'Description' }), accent: /^#[0-9a-f]{6}$/i.test(accent) ? accent : store.accent, socials, logoFileId: await img('logoFileId'), coverFileId: await img('coverFileId') } });
+  const img = async (k: string) => { const v = id(fd, k); return v && (await ownReadyFile(v, userId, 'STORE_IMAGE')) ? v : undefined; };
+  return { accent: /^#[0-9a-f]{6}$/i.test(accent) ? accent : accent0, logoFileId: await img('logoFileId'), coverFileId: await img('coverFileId') };
+}
+const linkTaken = (): never => fail('رابط المتجر محجوز أو قصير. جرّب اسمًا آخر', 'That store link is taken or too short. Try another', 'slug');
+/** محجوز لمتجر آخر الآن، أو كان رابطه القديم الذي ما زال ينقل إليه */
+const slugUsed = async (slug: string, userId: string) => (await db.store.count({ where: { ownerId: { not: userId }, OR: [{ slug }, { oldSlugs: { has: slug } }] } })) > 0;
+
+export const saveStore = action(async (fd, t) => {
+  const { user, store } = await requireSeller();
+  const data = { name: storeName(fd), description: text(fd, 'description', { max: 600, ar: 'الوصف', en: 'Description' }), socials: socialsOf(fd), ...(await lookOf(fd, user.id, store.accent)) };
+  await db.store.update({ where: { id: store.id }, data });
   revalidatePath(`/${store.slug}`); revalidatePath('/seller/store');
   return { ok: t('حُفظت بيانات المتجر', 'Store saved') };
+});
+
+/** يحفظ خطوة واحدة من تجهيز المتجر ويعلّمها مكتملة */
+export const saveSetup = action(async (fd) => {
+  const { user, store } = await requireSeller(); const step = id(fd, 'step'); let data: Prisma.StoreUpdateInput = {};
+  if (step === 'look') data = await lookOf(fd, user.id, store.accent);
+  else if (step === 'about') {
+    const f = { name: () => storeName(fd), description: () => text(fd, 'description', { min: 20, max: 600, ar: 'وصف المتجر', en: 'Description' }), socials: () => socialsOf(fd) };
+    checkAll(...Object.values(f)); data = { name: f.name(), description: f.description(), socials: f.socials() };
+  } else if (step === 'link') {
+    const slug = slugify(id(fd, 'slug'));
+    if (slug !== store.slug) {
+      if (reserved(slug) || (await slugUsed(slug, user.id))) linkTaken();
+      data = { slug, oldSlugs: [...new Set([...store.oldSlugs, store.slug])].filter((x) => x !== slug).slice(-10) };
+    }
+  } else if (step === 'payout') {
+    const iban = id(fd, 'iban').replace(/\s/g, '').toUpperCase(), holder = id(fd, 'ibanName').trim();
+    if (iban || holder) {
+      checkAll(() => validSaudiIban(iban) || fail('رقم الآيبان غير صحيح. يبدأ بـ SA ويتبعه 22 رقمًا.', 'Invalid IBAN. It starts with SA followed by 22 digits.', 'iban'), () => text(fd, 'ibanName', { min: 4, max: 100, ar: 'اسم صاحب الحساب', en: 'Account holder' }));
+      // من يملك جلسة مفتوحة فقط لا يكفي ليحوّل أرباح المتجر إلى حساب آخر
+      if (!(await rateLimit(`iban:${user.id}`, 5, 900))) fail('محاولات كثيرة. انتظر ربع ساعة.', 'Too many attempts. Wait 15 minutes.', 'password');
+      if (!(await verifyPassword(id(fd, 'password'), user.passwordHash))) fail('كلمة المرور غير صحيحة', 'Wrong password', 'password');
+      if (await db.withdrawal.count({ where: { storeId: store.id, status: 'REQUESTED' } })) fail('لديك طلب سحب قيد المراجعة. غيّر الحساب بعد اكتماله.', 'A withdrawal is in review. Change the account after it completes.', 'iban');
+      data = { ibanEncrypted: encrypt(iban), ibanLast4: iban.slice(-4), ibanName: holder };
+      await audit(user, 'store.iban_changed', store.slug, { last4: iban.slice(-4) });
+      await notify(user.id, { type: 'finance', ar: `تغيّر الحساب البنكي لمتجرك إلى المنتهي بـ ${iban.slice(-4)}. إن لم تكن أنت فتواصل معنا فورًا`, en: `Your payout account now ends in ${iban.slice(-4)}. If this was not you, contact us now`, href: '/seller/setup/payout', email: true });
+    }
+  } else if (step !== 'share') fail('خطوة غير معروفة', 'Unknown step');
+  const was = store.slug;
+  try { await db.store.update({ where: { id: store.id }, data: { ...data, setup: { ...(store.setup as object), [step]: true } } }); } catch (e) { if ((e as { code?: string }).code === 'P2002') linkTaken(); throw e; }
+  revalidatePath(`/${was}`); revalidatePath('/seller', 'layout');
+  return { go: `/seller/setup?done=${step}` };
 });
 export const saveCoupon = action(async (fd, t) => {
   const { store } = await requireSeller();

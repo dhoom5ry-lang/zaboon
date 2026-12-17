@@ -1,6 +1,6 @@
 import { BOT_VISITOR } from '@/lib/monitor';
 import Link from '@/components/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { BadgeCheck } from 'lucide-react';
 import { db } from '@/lib/db';
 import { env } from '@/lib/env';
@@ -19,7 +19,11 @@ const SOCIAL: Record<string, [string, string]> = { x: ['X', 'https://x.com/'], i
 
 export default async function StorePage({ params, searchParams }: P) {
   const [s, q, u, { t, locale: l }] = [await get((await params).slug), await searchParams, await getUser(), await getT()];
-  if (!s) notFound();
+  if (!s) {
+    const moved = await db.store.findFirst({ where: { oldSlugs: { has: decodeURIComponent((await params).slug) }, status: 'APPROVED' }, select: { slug: true } });
+    if (moved) redirect(`/${encodeURIComponent(moved.slug)}`);
+    notFound();
+  }
   if (u?.id !== s.ownerId && (await visitorId()) !== BOT_VISITOR) await db.storeVisit.createMany({ data: { storeId: s.id, visitor: await visitorId(), day: new Date(), source: await visitSource() }, skipDuplicates: true });
   const [st, fav, best, all, cats, follow] = await Promise.all([storeStats(s.id), favoriteIds(), list({ storeId: s.id, featured: true }, [{ position: 'asc' }, { salesCount: 'desc' }], 4), explore({ store: s.slug, category: q.category, page: q.page }),
     db.category.findMany({ where: { products: { some: { storeId: s.id, status: 'APPROVED' } } }, orderBy: { position: 'asc' } }), u ? db.follow.findUnique({ where: { userId_storeId: { userId: u.id, storeId: s.id } } }) : null]);

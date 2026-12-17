@@ -205,6 +205,8 @@ model Store {
   verifiedAt      DateTime?
   featured        Boolean        @default(false)
   socials         Json           @default("{}")
+  oldSlugs        String[]       @default([])
+  setup           Json           @default("{}")
   planId          String?
   planExpiresAt   DateTime?
   isDemo          Boolean        @default(false)
