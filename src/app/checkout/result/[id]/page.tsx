@@ -1,3 +1,4 @@
+import { recordError } from '@/lib/monitor';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CircleCheck, CircleX, LoaderCircle } from 'lucide-react';
@@ -12,7 +13,7 @@ export default async function Result({ params }: { params: Promise<{ id: string 
   const get = () => db.order.findFirst({ where: { id, userId: u.id }, include: { payments: true, items: true } });
   let o = await get(); if (!o) notFound();
   // عودة المتصفح لا تعني نجاح الدفع: نسأل المزود من الخادم إن لم يصل الإشعار بعد
-  if (o.status === 'PENDING' && o.payments[0]?.providerRef) { await syncPayment(o.payments[0].providerRef).catch((e) => console.error('sync', e.message)); o = (await get())!; }
+  if (o.status === 'PENDING' && o.payments[0]?.providerRef) { await syncPayment(o.payments[0].providerRef).catch((e) => { console.error('sync', e.message); return recordError(e, '/checkout/result'); }); o = (await get())!; }
   const s = o.status === 'PENDING' ? 'wait' : ['FAILED', 'CANCELLED'].includes(o.status) ? 'bad' : 'ok';
   const I = s === 'ok' ? CircleCheck : s === 'bad' ? CircleX : LoaderCircle;
   return <div className="wrap pt-12"><div className="card mx-auto max-w-lg p-8 text-center"><I size={56} strokeWidth={1.5} className={`mx-auto ${s === 'ok' ? 'text-good' : s === 'bad' ? 'text-bad' : 'animate-spin text-primary'}`} />{s === 'wait' && <Poll />}

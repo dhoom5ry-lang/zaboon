@@ -1,0 +1,21 @@
+# يتأكد من الخارج أن الموقع يفتح، ويوقظ الخادم المجاني ليعمل الفحص الدوري.
+# عند الفشل يرسل GitHub بريدًا لصاحب المستودع حسب إعدادات إشعاراته.
+name: مراقبة زبون
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SITE: https://zaboon-smo0.onrender.com
+    steps:
+      - name: الخادم وقاعدة البيانات
+        run: curl -fsS --retry 6 --retry-all-errors --retry-delay 20 --max-time 90 "$SITE/api/health"
+      - name: الصفحات الأساسية
+        run: for p in / /market /explore /stores /login /register; do curl -fsS -o /dev/null --retry 2 --retry-all-errors --max-time 60 -w "$p %{http_code} %{time_total}s\n" "$SITE$p"; done
+      - name: إبقاء الخادم مستيقظًا حتى ينتهي الفحص الدوري
+        run: sleep 90 && curl -fsS --max-time 60 "$SITE/api/health"

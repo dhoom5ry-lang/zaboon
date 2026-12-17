@@ -1,3 +1,4 @@
+import { BOT_VISITOR } from '@/lib/monitor';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { BadgeCheck, CalendarClock, Check, Download, FileText, Flag, HardDrive, Infinity as Inf, Layers, RefreshCw, ScrollText } from 'lucide-react';
@@ -30,7 +31,7 @@ export default async function Product({ params }: P) {
   const live = p.status === 'APPROVED' && p.store.status === 'APPROVED';
   const staff = !!u && (u.id === p.store.ownerId || ['ADMIN', 'MODERATOR'].includes(u.role));
   if (!live && !staff) notFound();
-  if (live && u?.id !== p.store.ownerId) {
+  if (live && u?.id !== p.store.ownerId && (await visitorId()) !== BOT_VISITOR) {
     const visitor = await visitorId(), day = new Date();
     const r = await db.productView.createMany({ data: { productId: p.id, visitor, userId: u?.id, day }, skipDuplicates: true });
     if (r.count) await Promise.all([db.product.update({ where: { id: p.id }, data: { viewsCount: { increment: 1 } } }), db.storeVisit.createMany({ data: { storeId: p.storeId, visitor, day, source: await visitSource() }, skipDuplicates: true })]);

@@ -14,6 +14,7 @@ import { defaults, getSettings } from '@/lib/settings';
 import { currentPrice, sar, slugify } from '@/lib/format';
 import { searchTextOf } from '@/lib/catalog';
 import { purgeDemo } from '@/lib/demo';
+import { scan } from '@/lib/monitor';
 import type { Prisma, Role } from '@/generated/prisma/client';
 
 const reasonOf = (fd: FormData) => text(fd, 'reason', { min: 5, max: 500, ar: 'السبب', en: 'Reason' });
@@ -322,4 +323,22 @@ export const purge = action(async (fd) => {
   await audit(me, 'demo.purge');
   revalidatePath('/', 'layout');
   redirect('/admin?purged=1');
+});
+
+/** الفاحص التلقائي */
+export const runScan = action(async (_fd, t) => {
+  await requirePerm('settings');
+  const r = await scan();
+  const n = await db.issue.count({ where: { status: 'OPEN' } });
+  revalidatePath('/admin', 'layout');
+  return { ok: t(`اكتمل الفحص: ${r.pages} صفحة، والمشاكل المفتوحة ${n}`, `Check complete: ${r.pages} pages, ${n} open issues`) };
+});
+export const issueOp = action(async (fd, t) => {
+  const me = await requirePerm('settings');
+  const status = (['OPEN', 'FIXED', 'IGNORED'] as const).find((x) => x === id(fd, 'op'));
+  if (!status) fail('عملية غير معروفة', 'Unknown operation');
+  const x = await db.issue.update({ where: { id: id(fd) }, data: { status, resolvedAt: status === 'FIXED' ? new Date() : null } });
+  await audit(me, `issue.${status!.toLowerCase()}`, x.titleAr);
+  revalidatePath('/admin', 'layout');
+  return { ok: t('تم', 'Done') };
 });

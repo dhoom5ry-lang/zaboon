@@ -6,6 +6,7 @@ import { gateway, gateways } from './payments';
 import { currentPrice, sar } from './format';
 import { getSettings } from './settings';
 import { notify, notifyStaff } from './notify';
+import { recordError } from './monitor';
 import { assignCode, releaseCodes, reserveCode, stockOf } from './codes';
 import { PrismaClientKnownRequestError } from '@/generated/prisma/internal/prismaNamespace';
 import type { Coupon, Prisma, User } from '@/generated/prisma/client';
@@ -119,7 +120,7 @@ export async function checkout(user: User, key: string, couponCode: string | nul
     await db.payment.update({ where: { id: pay.id }, data: { providerRef: r.ref, url: r.url } });
     return { redirect: r.url };
   } catch (e) {
-    console.error('payment create failed', (e as Error).message);
+    console.error('payment create failed', (e as Error).message); await recordError(e, '/checkout');
     await db.payment.update({ where: { id: pay.id }, data: { status: 'FAILED', failureReason: 'gateway unavailable' } });
     await db.order.update({ where: { id: order.id }, data: { status: 'FAILED' } });
     await releaseCodes(order.id);
@@ -174,7 +175,7 @@ async function settlePayment(paymentId: string, info: { method?: string; payId?:
     await notify(done.plan!, { type: 'plan', ar: 'تم تفعيل باقة متجرك', en: 'Your store plan is active', href: '/seller/plan' });
     return 'plan activated';
   }
-  await afterPaid(done.order!, s.referralReward).catch((e) => console.error('post-payment notices failed', e));
+  await afterPaid(done.order!, s.referralReward).catch((e) => { console.error('post-payment notices failed', e); return recordError(e, '/checkout/notices'); });
   return 'paid';
 }
 

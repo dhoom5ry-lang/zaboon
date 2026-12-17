@@ -7,6 +7,7 @@ import { LIVE } from '@/lib/orders';
 import { getSettings } from '@/lib/settings';
 import { currentPrice, productsLabel } from '@/lib/format';
 import { SOURCES } from '@/lib/sources';
+import { WATCH } from '@/lib/watch';
 
 export const dynamic = 'force-dynamic';
 const esc = (s: string | number) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -57,6 +58,7 @@ export async function GET() {
   };
   let out = template();
   if (!shop) out = out.replace(/<!--TRY-->[\s\S]*?<!--\/TRY-->/, '');
+  out = out.replace('<style>', `<script nonce="__NONCE__">${WATCH}</script><style>`);
   out = out.replace(/__([A-Z_]+?)__/g, (m, k) => fill[k] ?? m);
   return new Response(out, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' } });
 }

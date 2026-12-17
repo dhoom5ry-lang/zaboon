@@ -1,5 +1,6 @@
 import { processWebhook } from '@/lib/orders';
 import { json } from '@/lib/api';
+import { recordError } from '@/lib/monitor';
 
 export async function POST(req: Request, ctx: { params: Promise<{ provider: string }> }) {
   const raw = await req.text();
@@ -9,6 +10,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ provider: stri
     return json({ result: r.result }, r.status);
   } catch (e) {
     console.error('webhook failed', (e as Error).message);
+    await recordError(e, '/api/webhooks');
     return json({ error: 'retry' }, 500); // يعيد المزود الإرسال
   }
 }

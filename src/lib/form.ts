@@ -1,7 +1,9 @@
 import 'server-only';
+import { headers } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
 import { getLocale } from './i18n';
 import { toHalalas } from './format';
+import { recordError } from './monitor';
 
 export type State = { ok?: string; error?: string; fields?: Record<string, string>; go?: string; link?: string; at?: number } | null;
 export class FormError extends Error { constructor(public ar: string, public en: string, public field?: string, public all: FormError[] = []) { super(en); } }
@@ -27,6 +29,7 @@ export function action(fn: (fd: FormData, t: (ar: string, en: string) => string)
         return { error: t(e.ar, e.en), fields: Object.fromEntries(marked.map((x) => [x.field, t(x.ar, x.en)])), at: Date.now() };
       }
       console.error(e);
+      await recordError(e, (await headers()).get('x-path'));
       return { error: t('تعذّر تنفيذ العملية. أعد المحاولة بعد قليل.', 'That did not go through. Try again shortly.'), at: Date.now() };
     }
   };
