@@ -30,9 +30,9 @@ with sync_playwright() as pw:
     def page(w=390): p = b.new_context(base_url=BASE, viewport={'width': w, 'height': 844}).new_page(); p.set_default_timeout(15000); p.on('pageerror', lambda e: errs.append(str(e))); return p
     go = lambda p, x: p.locator('main').get_by_role('button', name=x, exact=True).first.click()
     def register(p, n, e): p.goto('/register'); p.fill('input[name=name]', n); p.fill('main input[name=email]', e); p.fill('input[name=password]', 'Test-pass-2026'); p.check('input[name=terms]'); go(p, 'إنشاء الحساب'); p.wait_for_url(BASE + '/market')
-    s = page(); register(s, 'سالم', f'g{T}@t.test'); ib = iban('20'); s.goto('/seller/apply'); s.fill('input[name=name]', f'Salem {T}')
+    s = page(); register(s, 'سالم', f'g{T}@t.test'); ib = iban('20'); s.goto('/seller/apply'); s.fill('input[name=name]', f'Salem {T}'); s.locator('[aria-live] .text-good').wait_for(); s.get_by_role('button', name='التالي').click(); s.get_by_role('button', name='تخطّي').click()
     for k, v in (('legalName', 'سالم بن علي'), ('phone', '0551234567'), ('iban', ib), ('ibanName', 'سالم بن علي')): s.fill(f'input[name={k}]', v)
-    s.check('input[name=terms]'); go(s, 'إرسال الطلب'); s.get_by_text('طلبك قيد المراجعة').first.wait_for(); sql(f"update \"Store\" set status='APPROVED', \"approvedAt\"=now() where slug='salem-{T}'"); sid = sql(f"select id from \"Store\" where slug='salem-{T}'")
+    s.check('input[name=terms]'); go(s, 'إنشاء المتجر'); s.wait_for_url('**/seller/apply?sent=1'); sql(f"update \"Store\" set status='APPROVED', \"approvedAt\"=now() where slug='salem-{T}'"); sid = sql(f"select id from \"Store\" where slug='salem-{T}'")
     cat = sql('select id from "Category" limit 1'); sql(f"insert into \"Product\"(id,slug,\"storeId\",\"categoryId\",title,price,status,\"publishedAt\",\"updatedAt\") values('g{T}','g{T}','{sid}','{cat}','منتج سالم',10000,'APPROVED',now(),now())")
     print('إضافة البوابة'); s.goto('/seller/setup/gateway'); s.screenshot(path='/tmp/g1.png', full_page=True)
     def keys(pk, sk, pw_='Test-pass-2026'): s.fill('input[name=pk]', pk); s.fill('input[name=sk]', sk); s.fill('input[name=password]', pw_); go(s, 'حفظ')

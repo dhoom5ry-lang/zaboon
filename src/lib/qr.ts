@@ -1,7 +1,7 @@
 import 'server-only';
 import QRCode from 'qrcode';
 
-export const QR_COLORS = ['#335C9A', '#2457E6', '#172B59', '#111827', '#0E7C66', '#7A3FF2', '#B4235A'];
+export const QR_COLORS = ['#335C9A', '#EA580C', '#1A1A1F', '#2457E6', '#111827', '#0E7C66', '#7A3FF2', '#B4235A'];
 /** آخر 10 خانات من معرّف المنتج، ليبقى الرابط قصيرًا والرمز قليل النقاط وسهل القراءة */
 export const qrCode = (id: string) => id.slice(-10);
 

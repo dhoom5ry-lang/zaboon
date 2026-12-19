@@ -1,4 +1,5 @@
 'use server';
+import { ACTIVITIES } from '@/lib/activities';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
@@ -34,7 +35,7 @@ export const applySeller = action(async (fd, t) => {
     name: () => text(fd, 'name', { min: 2, max: 50, ar: 'اسم المتجر', en: 'Store name' }),
     description: () => text(fd, 'description', { max: 600, ar: 'وصف المتجر', en: 'Store description' }),
     legalName: () => text(fd, 'legalName', { min: 4, max: 100, ar: 'الاسم النظامي', en: 'Legal name' }),
-    phone: () => text(fd, 'phone', { min: 9, max: 20, ar: 'الجوال', en: 'Phone' }),
+    phone: () => { const v = text(fd, 'phone', { min: 9, max: 20, ar: 'الجوال', en: 'Phone' }).replace(/[\s-]/g, ''); return /^5\d{8}$/.test(v) ? `+966${v}` : /^05\d{8}$/.test(v) ? `+966${v.slice(1)}` : v; },
     ibanName: () => text(fd, 'ibanName', { min: 4, max: 100, ar: 'اسم صاحب الحساب', en: 'Account holder' }),
   };
   const entityType = ['individual', 'freelance', 'company'].includes(id(fd, 'entityType')) ? id(fd, 'entityType') : 'individual';
@@ -53,11 +54,14 @@ export const applySeller = action(async (fd, t) => {
     description: f.description(), legalName: f.legalName(),
     bank: bankOfIban(iban), ibanEncrypted: encrypt(iban), ibanLast4: iban.slice(-4), ibanName: f.ibanName(),
     termsAcceptedAt: new Date(), status: 'PENDING' as const, rejectReason: null,
+    activities: fd.getAll('activities').map(String).filter((a) => ACTIVITIES.includes(a)).slice(0, 8),
+    socials: { ...(u.store?.socials as Record<string, string> | undefined), ...socialsOf(fd), ...(bool(fd, 'whatsapp') ? { whatsapp: phone.replace(/^\+/, '') } : {}) },
+    ...(await lookOf(fd, u.id, u.store?.accent ?? '#EA580C')),
   };
   if (u.store) await db.store.update({ where: { id: u.store.id }, data }); else await db.store.create({ data: { ...data, ownerId: u.id } });
   await notifyStaff(['MODERATOR'], { type: 'seller', ar: `طلب بائع جديد: ${name}`, en: `New seller application: ${name}`, href: '/admin/sellers' });
   revalidatePath('/seller/apply');
-  return { ok: t('وصل طلبك وسنراجعه قريبًا', 'Application received') };
+  return { go: '/seller/apply?sent=1' };
 });
 
 async function checkLimit(store: Store) {

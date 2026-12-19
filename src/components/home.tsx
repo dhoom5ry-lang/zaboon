@@ -17,7 +17,7 @@ import { subscribe } from '@/actions/shop';
 function Scene({ scene, items }: { scene: string; items: CardProduct[] }) {
   if (scene === 'crown') return (
     <div className="relative size-full">
-      <Symbol className="absolute inset-0 m-auto h-[82%]" dot="#86A8FF" />
+      <Symbol className="absolute inset-0 m-auto h-[82%]" dot="#FF9A5C" />
       {items.slice(0, 2).map((p, i) => <div key={p.id} className={`absolute aspect-[4/3] w-[40%] overflow-hidden rounded-2xl border-4 border-white shadow-lift ${i ? 'end-[2%] bottom-[12%] rotate-6' : 'start-[2%] top-[16%] -rotate-6'}`}><ProductArt p={p} /></div>)}
     </div>
   );
@@ -74,7 +74,7 @@ export async function Section({ s }: { s: HomeSection }) {
       const [a, ...o] = ps;
       return box(<><SectionHead title={title} sub={sub} href="/explore?sort=best" more={all} />
         <div className="grid gap-3 sm:gap-5 lg:grid-cols-[1.15fr_2fr]">
-          <article className="group card relative flex flex-col overflow-hidden transition hover:border-primary/50"><div className="relative aspect-[4/3] overflow-hidden lg:aspect-auto lg:flex-1"><ProductArt p={a} w={800} /><span className="absolute start-4 top-4 inline-flex items-center gap-2 rounded-xl bg-ink px-3 py-1.5 font-display text-sm font-semibold text-white"><Dot size={9} className="text-[#86A8FF]" />{t('الأول مبيعًا', 'Number one')}</span></div><div className="p-5"><p className="text-[13px] text-muted">{a.store.name}</p><h3 className="mt-1 text-lg"><Link href={`/product/${a.slug}`} className="after:absolute after:inset-0">{titleOf(a, l)}</Link></h3><p className="mt-1 line-clamp-2 text-[15px] text-muted">{a.summary}</p><div className="mt-3 flex items-center justify-between"><Price p={a} l={l} size="text-xl" />{a.ratingCount > 0 && <Stars value={a.ratingAvg} n={a.ratingCount} />}</div></div></article>
+          <article className="group card relative flex flex-col overflow-hidden transition hover:border-primary/50"><div className="relative aspect-[4/3] overflow-hidden lg:aspect-auto lg:flex-1"><ProductArt p={a} w={800} /><span className="absolute start-4 top-4 inline-flex items-center gap-2 rounded-xl bg-ink px-3 py-1.5 font-display text-sm font-semibold text-white"><Dot size={9} className="text-[#FF9A5C]" />{t('الأول مبيعًا', 'Number one')}</span></div><div className="p-5"><p className="text-[13px] text-muted">{a.store.name}</p><h3 className="mt-1 text-lg"><Link href={`/product/${a.slug}`} className="after:absolute after:inset-0">{titleOf(a, l)}</Link></h3><p className="mt-1 line-clamp-2 text-[15px] text-muted">{a.summary}</p><div className="mt-3 flex items-center justify-between"><Price p={a} l={l} size="text-xl" />{a.ratingCount > 0 && <Stars value={a.ratingAvg} n={a.ratingCount} />}</div></div></article>
           <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3">{o.map((p, i) => <ProductCard key={p.id} p={p} fav={fav.has(p.id)} rank={i + 2} />)}</div>
         </div></>);
     }

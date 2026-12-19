@@ -9,7 +9,7 @@ export async function POST(req: Request) {
   const b = await req.json().catch(() => null);
   const purpose = b?.purpose as Purpose;
   if (!PURPOSES[purpose] || typeof b.name !== 'string' || typeof b.size !== 'number') return json({ error: 'invalid' }, 400);
-  const allowed = purpose === 'SITE_IMAGE' ? can(u.role, 'content') : purpose === 'REVIEW_IMAGE' ? true : u.store?.status === 'APPROVED';
+  const allowed = purpose === 'SITE_IMAGE' ? can(u.role, 'content') : purpose === 'REVIEW_IMAGE' ? true : purpose === 'STORE_IMAGE' ? u.store?.status !== 'SUSPENDED' : u.store?.status === 'APPROVED';
   if (!allowed) return json({ error: 'forbidden' }, 403);
   if (!(await rateLimit(`upload:${u.id}`, 120, 3600))) return json({ error: 'rate' }, 429);
   const r = await startUpload(u.id, purpose, b.name, b.size);

@@ -12,7 +12,6 @@ import { getUser } from '@/lib/auth';
 import { LocaleProvider, Toaster } from '@/components/client';
 import { headers } from 'next/headers';
 import { WATCH } from '@/lib/watch';
-import { Shell } from '@/components/shell';
 import { Progress } from '@/components/progress';
 import { AppIcon } from '@/components/brand';
 
@@ -34,7 +33,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
         <script nonce={(await headers()).get('x-nonce') ?? undefined} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: WATCH }} />
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-[99] focus:rounded-xl focus:bg-white focus:p-3">{t('تخطَّ إلى المحتوى', 'Skip to content')}</a>
         <LocaleProvider locale={locale}>
-          {closed ? <main className="grid min-h-screen place-items-center p-6 text-center"><div><div className="mb-5 flex justify-center"><AppIcon size={72} /></div><h1 className="text-2xl">{t('نجري صيانة قصيرة', 'We are doing brief maintenance')}</h1><p className="mt-2 text-muted">{t('مشترياتك محفوظة. عد إلينا بعد قليل.', 'Your purchases are safe. Please come back soon.')}</p></div></main> : <Shell>{children}</Shell>}
+          {closed ? <main className="grid min-h-screen place-items-center p-6 text-center"><div><div className="mb-5 flex justify-center"><AppIcon size={72} /></div><h1 className="text-2xl">{t('نجري صيانة قصيرة', 'We are doing brief maintenance')}</h1><p className="mt-2 text-muted">{t('مشترياتك محفوظة. عد إلينا بعد قليل.', 'Your purchases are safe. Please come back soon.')}</p></div></main> : children}
           <Toaster />
           <Suspense><Progress /></Suspense>
         </LocaleProvider>

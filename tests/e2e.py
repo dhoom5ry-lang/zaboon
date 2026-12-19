@@ -39,9 +39,9 @@ with sync_playwright() as pw:
     s.goto('/seller/products'); check('غير البائع لا يفتح لوحة البائع', '/seller/apply' in s.url, s.url)
 
     print('3-4 البائع')
-    s.goto('/seller/apply'); s.fill('input[name=name]', f'متجر سارة {T}'); s.fill('input[name=slug]', f'sarah-{T}'); s.fill('input[name=legalName]', 'سارة بنت أحمد'); s.fill('input[name=phone]', '0551234567'); s.fill('input[name=iban]', 'SA1234'); s.fill('input[name=ibanName]', 'سارة بنت أحمد'); s.check('input[name=terms]')
-    submit(s, 'إرسال الطلب'); s.get_by_role('alert').filter(has_text='الآيبان').wait_for(); check('آيبان خاطئ مرفوض، والنموذج لم يُمسح', s.input_value('input[name=legalName]') == 'سارة بنت أحمد')
-    ib = iban(); s.fill('input[name=iban]', ib); submit(s, 'إرسال الطلب'); s.get_by_text('طلبك قيد المراجعة').first.wait_for(); check('3 تقديم طلب بائع', True)
+    s.goto('/seller/apply'); s.fill('input[name=name]', f'متجر سارة {T}'); s.fill('input[name=slug]', f'sarah-{T}'); s.locator('[aria-live] .text-good').wait_for(); s.get_by_role('button', name='التالي').click(); s.get_by_role('button', name='تخطّي').click(); s.fill('input[name=legalName]', 'سارة بنت أحمد'); s.fill('input[name=phone]', '0551234567'); s.fill('input[name=iban]', 'SA1234'); s.fill('input[name=ibanName]', 'سارة بنت أحمد'); s.check('input[name=terms]')
+    submit(s, 'إنشاء المتجر'); s.get_by_role('alert').filter(has_text='الآيبان').wait_for(); check('آيبان خاطئ مرفوض، والنموذج لم يُمسح', s.input_value('input[name=legalName]') == 'سارة بنت أحمد')
+    ib = iban(); s.fill('input[name=iban]', ib); submit(s, 'إنشاء المتجر'); s.wait_for_url('**/seller/apply?sent=1'); s.get_by_text('نراجع بيانات التوثيق').first.wait_for(); check('3 تقديم طلب بائع', True)
     check('الآيبان مشفّر في القاعدة', ib not in sql(f"select \"ibanEncrypted\" from \"Store\" where slug='sarah-{T}'"))
     s.goto('/seller/products/new'); check('بائع معلّق لا يضيف منتجات', '/seller/apply' in s.url)
     login(a, *ADMIN); a.goto('/admin/sellers?tab=PENDING'); a.locator('li.card').filter(has_text=f'سارة {T}').get_by_role('button', name='موافقة').click(); a.get_by_text('نُفّذ القرار').first.wait_for(); check('4 موافقة المدير', sql(f"select status from \"Store\" where slug='sarah-{T}'") == 'APPROVED')

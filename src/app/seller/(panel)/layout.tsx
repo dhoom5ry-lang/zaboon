@@ -1,11 +1,26 @@
-import Link from '@/components/link';
 import type { ReactNode } from 'react';
 import { requireSeller } from '@/lib/auth';
 import { setupOf } from '@/lib/setup';
 import { getT } from '@/lib/i18n';
-import { SideNav } from '@/components/nav';
-import { StoreLogo } from '@/components/ui';
+import { DashShell } from '@/components/dash';
 export default async function Layout({ children }: { children: ReactNode }) {
-  const { store } = await requireSeller(); const { t } = await getT(); const { left } = await setupOf(store, t);
-  return <div className="wrap grid gap-6 pt-6 lg:grid-cols-[236px_1fr]"><div className="min-w-0"><Link href={`/${store.slug}`} className="mb-3 flex items-center gap-3 rounded-2xl p-1"><StoreLogo s={store} size={44} /><span className="min-w-0"><b className="block truncate font-display font-semibold text-ink">{store.name}</b><span className="text-[13px] text-primary">{t('عرض المتجر', 'View store')}</span></span></Link><SideNav title={t('لوحة البائع', 'Seller')} items={[{ href: '/seller', label: t('نظرة عامة', 'Overview'), icon: 'LayoutDashboard' }, ...(left ? [{ href: '/seller/setup', label: t('جهّز متجرك', 'Set up store'), icon: 'Sparkles', n: left }] : []), { href: '/seller/products', label: t('المنتجات', 'Products'), icon: 'Package' }, { href: '/seller/orders', label: t('الطلبات', 'Orders'), icon: 'ShoppingBag' }, { href: '/seller/wallet', label: t('المحفظة', 'Wallet'), icon: 'Wallet' }, { href: '/seller/coupons', label: t('التسويق', 'Marketing'), icon: 'TicketPercent' }, { href: '/seller/store', label: t('إعداد المتجر', 'Store setup'), icon: 'Store' }, { href: '/seller/plan', label: t('الباقة', 'Plan'), icon: 'Crown' }]} /></div><div className="min-w-0">{children}</div></div>;
+  const { user, store } = await requireSeller(); const { t } = await getT(); const { left } = await setupOf(store, t);
+  return <DashShell user={user} store={store} banner={{ text: t('شارك رابط متجرك في حساباتك، وتابع من وين يجيك الزبون.', 'Share your store link and see where buyers come from.'), href: '/seller/setup/share', cta: t('روابط جاهزة', 'Ready links') }} groups={[
+    { title: t('عام', 'General'), items: [
+      { href: '/seller', exact: true, label: t('الرئيسية', 'Home'), icon: 'House' },
+      ...(left ? [{ href: '/seller/setup', label: t('جهّز متجرك', 'Set up store'), icon: 'Sparkles', n: left }] : []),
+      { href: '/seller/orders', label: t('الطلبات', 'Orders'), icon: 'ShoppingBag' },
+      { href: '/seller/products', label: t('المنتجات', 'Products'), icon: 'Package' },
+      { href: '/seller/customers', label: t('العملاء', 'Customers'), icon: 'Users' },
+      { href: '/seller/coupons', label: t('التسويق', 'Marketing'), icon: 'TicketPercent' },
+      { href: '/seller/wallet', label: t('المحفظة والسحب', 'Wallet'), icon: 'Wallet' },
+      { href: '/seller/plan', label: t('الباقة', 'Plan'), icon: 'Crown' },
+      { href: '/seller/store', label: t('إعدادات المتجر', 'Store settings'), icon: 'Settings' },
+    ] },
+    { title: t('المنصة', 'Platform'), items: [
+      { href: '/market', label: t('سوق زَبون', 'ZABOON market'), icon: 'Store' },
+      { href: '/page/help', label: t('مركز المساعدة', 'Help centre'), icon: 'LifeBuoy' },
+      { href: '/contact', label: t('تواصل معنا', 'Contact us'), icon: 'MessageCircle' },
+    ] },
+  ]}>{children}</DashShell>;
 }

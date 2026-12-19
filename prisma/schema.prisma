@@ -191,7 +191,8 @@ model Store {
   description     String         @default("")
   logoFileId      String?
   coverFileId     String?
-  accent          String         @default("#2457E6")
+  accent          String         @default("#EA580C")
+  activities      String[]       @default([])
   status          StoreStatus    @default(PENDING)
   rejectReason    String?
   entityType      String         @default("individual")

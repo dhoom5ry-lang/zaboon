@@ -73,7 +73,7 @@ export const decideSeller = action(async (fd, t) => {
   if (!s) fail('المتجر غير موجود', 'Store not found');
   const op = id(fd, 'op');
   const note = (ar: string, en: string, href = '/seller') => notify(s!.ownerId, { type: 'seller', ar, en, href, email: true });
-  if (op === 'approve') { await db.store.update({ where: { id: s!.id }, data: { status: 'APPROVED', approvedAt: s!.approvedAt ?? new Date(), rejectReason: null } }); await note(`أهلًا بك بائعًا في زَبون. متجر ${s!.name} جاهز`, `Welcome. ${s!.name} is ready`); }
+  if (op === 'approve') { await db.store.update({ where: { id: s!.id }, data: { status: 'APPROVED', approvedAt: s!.approvedAt ?? new Date(), rejectReason: null } }); await note(`أهلًا بك بائعًا في زَبون. متجر ${s!.name} جاهز`, `Welcome. ${s!.name} is ready`, '/seller?welcome=1'); }
   else if (op === 'reject') { const r = reasonOf(fd); await db.store.update({ where: { id: s!.id }, data: { status: 'REJECTED', rejectReason: r } }); await note(`لم نقبل طلب متجرك: ${r}`, `Your store application was declined: ${r}`, '/seller/apply'); }
   else if (op === 'suspend') { const r = reasonOf(fd); await db.store.update({ where: { id: s!.id }, data: { status: 'SUSPENDED', rejectReason: r } }); await note(`أُوقف متجرك: ${r}`, `Your store was suspended: ${r}`, '/seller/apply'); }
   else if (op === 'verify') await db.store.update({ where: { id: s!.id }, data: { verifiedAt: s!.verifiedAt ? null : new Date() } });

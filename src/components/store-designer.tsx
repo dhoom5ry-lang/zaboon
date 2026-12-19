@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { Uploader, useT } from './client';
 
-const COLORS = ['#2457E6', '#172B59', '#0E7C66', '#7A3FF2', '#B4235A', '#C2571A', '#8A6A1F', '#111827'];
+const COLORS = ['#EA580C', '#1A1A1F', '#2457E6', '#0E7C66', '#7A3FF2', '#B4235A', '#C2571A', '#8A6A1F', '#111827'];
 const IMG = 'image/png,image/jpeg,image/webp';
 /** الشعار والغلاف واللون مع معاينة تتغير فورًا قبل الحفظ */
 export function StoreDesigner({ name, text, logo: l0, cover: c0, accent: a0 }: { name: string; text: string; logo: string | null; cover: string | null; accent: string }) {
@@ -16,7 +16,7 @@ export function StoreDesigner({ name, text, logo: l0, cover: c0, accent: a0 }: {
           <div className="px-4 pb-5">
             <div className="relative -mt-8 size-16 overflow-hidden rounded-2xl border-4 border-paper">{logo ? <img src={`/api/img/${logo}?w=160`} alt="" className="size-full bg-white object-cover" /> : <span className="grid size-full place-items-center font-display text-2xl font-semibold text-white" style={{ background: accent }}>{name.replace(/^(متجر|استوديو|دار|ال)\s*/, '').trim()[0]}</span>}</div>
             <p className="mt-2 font-display text-lg font-semibold text-ink">{name}</p><p className="line-clamp-2 text-[13px] text-muted">{text || t('وصف متجرك يظهر هنا', 'Your description appears here')}</p>
-            <div className="mt-4 grid grid-cols-2 gap-3" aria-hidden>{[0, 1].map((i) => <div key={i} className="overflow-hidden rounded-xl border bg-white"><div className="aspect-[4/3] opacity-20" style={{ background: accent }} /><div className="space-y-1.5 p-3"><div className="h-2.5 w-4/5 rounded bg-[#e6ebf5]" /><div className="h-2.5 w-2/5 rounded bg-[#e6ebf5]" /></div></div>)}</div>
+            <div className="mt-4 grid grid-cols-2 gap-3" aria-hidden>{[0, 1].map((i) => <div key={i} className="overflow-hidden rounded-xl border bg-white"><div className="aspect-[4/3] opacity-20" style={{ background: accent }} /><div className="space-y-1.5 p-3"><div className="h-2.5 w-4/5 rounded bg-[#ececf1]" /><div className="h-2.5 w-2/5 rounded bg-[#ececf1]" /></div></div>)}</div>
           </div>
         </div>
       </figure>
