@@ -35,7 +35,7 @@ export async function sendEmail(to: string, subject: string, body: string, link?
     try {
       await deliver({
         to, subject, text: `${body}\n\n${link ? env.appUrl + link.href : ''}`,
-        html: `<div dir="auto" style="font-family:Tahoma,Arial,sans-serif;background:#F4F6FA;padding:32px"><div style="max-width:520px;margin:auto;background:#fff;border-radius:16px;padding:28px;color:#1A1A1F;line-height:1.8"><b style="color:#EA580C;font-size:20px">زَبون</b><h2 style="font-size:18px">${esc(subject)}</h2><p>${esc(body).replace(/\n/g, '<br>')}</p>${link ? `<a href="${env.appUrl}${link.href}" style="display:inline-block;background:#EA580C;color:#fff;padding:10px 22px;border-radius:10px;text-decoration:none">${esc(link.label)}</a>` : ''}</div></div>`,
+        html: `<div dir="auto" style="font-family:Tahoma,Arial,sans-serif;background:#F4F6FA;padding:32px"><div style="max-width:520px;margin:auto;background:#fff;border-radius:16px;padding:28px;color:#292421;line-height:1.8"><b style="color:#B85C38;font-size:20px">زَبون</b><h2 style="font-size:18px">${esc(subject)}</h2><p>${esc(body).replace(/\n/g, '<br>')}</p>${link ? `<a href="${env.appUrl}${link.href}" style="display:inline-block;background:#B85C38;color:#fff;padding:10px 22px;border-radius:10px;text-decoration:none">${esc(link.label)}</a>` : ''}</div></div>`,
       });
       status = 'sent';
     } catch (e) { status = 'failed'; error = String((e as Error).message).slice(0, 300); }

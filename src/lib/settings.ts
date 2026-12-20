@@ -5,7 +5,7 @@ import { db } from './db';
 export const defaults = {
   nameAr: 'زَبون', nameEn: 'ZABOON',
   taglineAr: 'كل ما تبحث عنه رقميًا، تجده في زَبون.', taglineEn: 'Everything digital you are looking for, on ZABOON.',
-  primary: '#EA580C', ink: '#1A1A1F', logoFileId: '',
+  primary: '#B85C38', ink: '#292421', logoFileId: '',
   currency: 'SAR',
   commissionBps: 1000,
   payoutHoldDays: 7,

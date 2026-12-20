@@ -56,7 +56,7 @@ export const applySeller = action(async (fd, t) => {
     termsAcceptedAt: new Date(), status: 'PENDING' as const, rejectReason: null,
     activities: fd.getAll('activities').map(String).filter((a) => ACTIVITIES.includes(a)).slice(0, 8),
     socials: { ...(u.store?.socials as Record<string, string> | undefined), ...socialsOf(fd), ...(bool(fd, 'whatsapp') ? { whatsapp: phone.replace(/^\+/, '') } : {}) },
-    ...(await lookOf(fd, u.id, u.store?.accent ?? '#EA580C')),
+    ...(await lookOf(fd, u.id, u.store?.accent ?? '#B85C38')),
   };
   if (u.store) await db.store.update({ where: { id: u.store.id }, data }); else await db.store.create({ data: { ...data, ownerId: u.id } });
   await notifyStaff(['MODERATOR'], { type: 'seller', ar: `طلب بائع جديد: ${name}`, en: `New seller application: ${name}`, href: '/admin/sellers' });

@@ -13,7 +13,7 @@ cut('<symbol id="lg"','<symbol id="sy"',open('src/landing/wordmark.svg',encoding
 r('.lo svg{width:168px;height:46px}','.lo svg{width:194px;height:46px}'); r('.lo svg{width:132px;height:36px}','.lo svg{width:152px;height:36px}')
 r('<svg width="128" height="35">','<svg width="148" height="35">'); r('<svg width="180" height="49"','<svg width="207" height="49"')
 # الرأس: وصف، أيقونات، والخط من خادمنا
-cut('<meta name="claude:search"','<meta name="viewport"','<meta name="description" content="بِع ملفاتك وأكوادك الرقمية من متجرك الخاص في زَبون. سمِّ متجرك وشوفه يتكوّن قدامك."><meta property="og:title" content="زَبون | بِع منتجاتك الرقمية"><meta property="og:image" content="/icon-512.png"><link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/apple-icon.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#EA580C">\n')
+cut('<meta name="claude:search"','<meta name="viewport"','<meta name="description" content="بِع ملفاتك وأكوادك الرقمية من متجرك الخاص في زَبون. سمِّ متجرك وشوفه يتكوّن قدامك."><meta property="og:title" content="زَبون | بِع منتجاتك الرقمية"><meta property="og:image" content="/icon-512.png"><link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/apple-icon.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#B85C38">\n')
 AR='U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC'
 LA='U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'
 ff=''.join(f'@font-face{{font-family:"IBM Plex Sans Arabic";font-weight:{w};font-display:swap;src:url(/fonts/plex-{n}-{w}.woff2) format("woff2");unicode-range:{u}}}' for w in (400,500,600,700) for n,u in (('arabic',AR),('latin',LA)))
@@ -36,7 +36,7 @@ cut('<div class="sw" id="sw">','<div class="pl" id="pl">'); r('الأسعار و
 cut('<a href="#tools">الأدوات</a><a href="#links">الربط</a><a href="#app">التطبيق</a><a href="#plans">الباقات</a><a href="#faq">الأسئلة</a></nav><p class="m">','</p></div></footer>','<a href="/market">السوق</a><a href="#plans">الباقات</a><a href="/page/help">المساعدة</a><a href="/page/terms">الشروط</a><a href="/page/privacy">الخصوصية</a><a href="/contact">تواصل معنا</a></nav><p class="m">__NOTE__')
 # النافذة التجريبية استُبدلت بصفحة التسجيل الحقيقية
 cut('<style>dialog{','<script>{'); r('<script>{\nconst $=','<script type="application/json" id="zb">__DATA__</script>\n<script nonce="__NONCE__">{\nconst Z=JSON.parse(document.getElementById("zb").textContent);\nconst $=')
-cut("const P=[['قالب سيرة","let bal=0","const C=['#EA580C','#1A1A1F','#F07A3A'],P=(Z.shop?.items||[]).map((x,i)=>[x.title,x.sub,x.price,C[i%3],x.kind,x.file,x.slug]);\n")
+cut("const P=[['قالب سيرة","let bal=0","const C=['#B85C38','#292421','#D2774C'],P=(Z.shop?.items||[]).map((x,i)=>[x.title,x.sub,x.price,C[i%3],x.kind,x.file,x.slug]);\n")
 r('<i>ن</i><div><b>متجر نورة</b><span class="m">متجر تجريبي</span></div>','<i>${esc(Z.shop?.initial||"")}</i><div><b>${esc(Z.shop?.name||"")}</b><span class="m">من متاجر زَبون</span></div>')
 r('<b>${p[0]}</b><span class="m">${p[1]}</span></span><b>${p[2]} ر.س</b></button>','<b>${esc(p[0])}</b><span class="m">${esc(p[1])}</span></span><b>${p[2]} ر.س</b></button>')
 r('<b>${cur[0]}</b><span class="m">${cur[1]}</span>','<b>${esc(cur[0])}</b><span class="m">${esc(cur[1])}</span>')

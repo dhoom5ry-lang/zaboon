@@ -55,7 +55,7 @@ export function Confetti({ pieces = 90 }: { pieces?: number }) {
   const [list, setList] = useState<{ l: number; c: string; t: number; d: number; dx: number; r: number; w: number }[]>([]);
   useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const C = ['#EA580C', '#FF9A5C', '#FFD3B8', '#10B981', '#FBBF24', '#F4F4F6', '#60A5FA'];
+    const C = ['#B85C38', '#E18A54', '#F0C9AE', '#10B981', '#FBBF24', '#FFF4E9', '#60A5FA'];
     setList(Array.from({ length: pieces }, () => ({ l: Math.random() * 100, c: C[Math.floor(Math.random() * C.length)], t: 2.4 + Math.random() * 2.2, d: Math.random() * 0.8, dx: (Math.random() - 0.5) * 220, r: (Math.random() - 0.5) * 1440, w: 6 + Math.random() * 6 })));
     const id = setTimeout(() => setList([]), 6000); return () => clearTimeout(id);
   }, [pieces]);

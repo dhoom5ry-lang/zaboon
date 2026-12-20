@@ -190,7 +190,7 @@ export function Gallery({ items, children, title }: { items: string[]; children:
 }
 export function RatingInput({ value = 0 }: { value?: number }) {
   const { t } = useT(); const [v, set] = useState(value);
-  return <fieldset className="flex gap-1"><legend className="label">{t('تقييمك', 'Your rating')}</legend>{[1, 2, 3, 4, 5].map((n) => <label key={n} className="cursor-pointer p-1 has-focus-visible:outline-2"><input type="radio" name="rating" value={n} checked={v === n} onChange={() => set(n)} className="sr-only" aria-label={`${n} / 5`} /><Star size={28} className={n <= v ? 'fill-[#EA580C] text-[#EA580C]' : 'text-[#c3ccdc]'} /></label>)}</fieldset>;
+  return <fieldset className="flex gap-1"><legend className="label">{t('تقييمك', 'Your rating')}</legend>{[1, 2, 3, 4, 5].map((n) => <label key={n} className="cursor-pointer p-1 has-focus-visible:outline-2"><input type="radio" name="rating" value={n} checked={v === n} onChange={() => set(n)} className="sr-only" aria-label={`${n} / 5`} /><Star size={28} className={n <= v ? 'fill-[#B85C38] text-[#B85C38]' : 'text-[#c3ccdc]'} /></label>)}</fieldset>;
 }
 
 const ERR: Record<string, [string, string]> = {
