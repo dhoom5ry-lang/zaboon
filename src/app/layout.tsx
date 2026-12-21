@@ -26,14 +26,16 @@ export const viewport: Viewport = { themeColor: '#ffffff', width: 'device-width'
 export default async function Layout({ children }: { children: ReactNode }) {
   void getUser().catch(() => {}); // يبدأ مع الإعدادات في الوقت نفسه بدل أن ينتظرها
   const { locale, dir, t } = await getT(); const s = await getSettings();
-  const closed = s.maintenance && (await getUser())?.role !== 'ADMIN';
+  // صفحات الدخول تبقى مفتوحة وقت الصيانة، حتى يقدر المشرف يدخل ويطفيها
+  const authPage = /^\/(login|forgot|reset|verify|logout)(\/|\?|$)/.test((await headers()).get('x-path') ?? '');
+  const closed = s.maintenance && !authPage && (await getUser())?.role !== 'ADMIN';
   return (
     <html lang={locale} dir={dir} style={{ '--zb-primary': s.primary, '--zb-ink': s.ink } as React.CSSProperties}>
       <body>
         <script nonce={(await headers()).get('x-nonce') ?? undefined} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: WATCH }} />
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-[99] focus:rounded-xl focus:bg-white focus:p-3">{t('تخطَّ إلى المحتوى', 'Skip to content')}</a>
         <LocaleProvider locale={locale}>
-          {closed ? <main className="grid min-h-screen place-items-center p-6 text-center"><div><div className="mb-5 flex justify-center"><AppIcon size={72} /></div><h1 className="text-2xl">{t('نجري صيانة قصيرة', 'We are doing brief maintenance')}</h1><p className="mt-2 text-muted">{t('مشترياتك محفوظة. عد إلينا بعد قليل.', 'Your purchases are safe. Please come back soon.')}</p></div></main> : children}
+          {closed ? <main className="grid min-h-screen place-items-center p-6 text-center"><div><div className="mb-5 flex justify-center"><AppIcon size={72} /></div><h1 className="text-2xl">{t('نجري صيانة قصيرة', 'We are doing brief maintenance')}</h1><p className="mt-2 text-muted">{t('مشترياتك محفوظة. عد إلينا بعد قليل.', 'Your purchases are safe. Please come back soon.')}</p><a href="/login" className="mt-6 inline-block text-sm text-muted underline underline-offset-4">{t('دخول الإدارة', 'Admin sign in')}</a></div></main> : children}
           <Toaster />
           <Suspense><Progress /></Suspense>
         </LocaleProvider>
