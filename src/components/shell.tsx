@@ -1,4 +1,5 @@
 import Link from '@/components/link';
+import { DemoBar } from './demo-bar';
 import type { ReactNode } from 'react';
 import { db } from '@/lib/db';
 import { cartKey, getUser, can } from '@/lib/auth';
@@ -43,7 +44,7 @@ export async function Header() {
   const sell = u?.store?.status === 'APPROVED' ? { href: '/seller', label: t('لوحة البائع', 'Seller dashboard') } : { href: '/sell', label: t('ابدأ البيع', 'Start selling') };
   return (
     <>
-      {demo > 0 && <p className="no-print bg-ink px-4 py-2 text-center text-[13px] text-white">{t('نسخة عرض: المنتجات والمتاجر والمبيعات والتقييمات الظاهرة بيانات تجريبية.', 'Preview: the products, stores, sales and reviews shown are sample data.')}{env.paymentProvider === 'sandbox' && ` ${t('الدفع تجريبي ولا يُسحب أي مبلغ.', 'Payments are simulated. No money is taken.')}`}</p>}
+      {demo > 0 && <DemoBar text={t('نسخة عرض: المنتجات والمتاجر والمبيعات والتقييمات الظاهرة بيانات تجريبية.', 'Preview: the products, stores, sales and reviews shown are sample data.') + (env.paymentProvider === 'sandbox' ? ` ${t('الدفع تجريبي ولا يُسحب أي مبلغ.', 'Payments are simulated. No money is taken.')}` : '')} />}
       <header className="no-print sticky top-0 z-50 border-b bg-white">
         <div className="wrap flex h-17 items-center gap-1.5 lg:h-19 lg:gap-3">
           <MobileMenu cats={cats} user={u?.name ?? null} sell={<Link href={sell.href} className="btn-primary w-full">{sell.label}</Link>} />

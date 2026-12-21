@@ -87,7 +87,7 @@ export const saveProfile = action(async (fd, t) => {
   const u = await requireUser();
   const phone = text(fd, 'phone', { max: 20, ar: 'الجوال', en: 'Phone' });
   if (phone && !/^\+?[\d\s-]{8,20}$/.test(phone)) fail('رقم الجوال غير صحيح', 'Invalid phone number', 'phone');
-  await db.user.update({ where: { id: u.id }, data: { name: text(fd, 'name', { min: 2, max: 60, ar: 'الاسم', en: 'Name' }), phone: phone || null, marketingOptIn: bool(fd, 'marketing') } });
+  await db.user.update({ where: { id: u.id }, data: { name: text(fd, 'name', { min: 2, max: 60, ar: 'الاسم', en: 'Name' }), phone: phone || null, ...((phone || null) !== u.phone ? { phoneVerifiedAt: null } : {}), marketingOptIn: bool(fd, 'marketing') } });
   revalidatePath('/account');
   return { ok: t('حُفظت بياناتك', 'Profile saved') };
 });

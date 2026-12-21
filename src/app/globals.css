@@ -136,3 +136,6 @@ html[dir=ltr] .progress { transform-origin: left; }
 .step-in { animation: step-in .35s cubic-bezier(.2,.7,.2,1) both; }
 .dash-top { background: color-mix(in srgb, var(--dash-bg, #F4E8D8) 88%, transparent); backdrop-filter: blur(12px); }
 .dash[data-theme='dark'] .bg-ink.text-white { color: #211C19; }
+/* معاينة المتجر داخل اللوحة الغامقة تبقى بألوان المتجر الفاتحة كما يراها الزبون */
+.dash[data-theme='dark'] .preview-light { color-scheme: light; --color-ink: #292421; --color-text: #292421; --color-muted: #76685F; --color-line: #E4D3C3; --color-paper: #F0DFCE; --color-tint: #F6E4D8; --color-primary: #B85C38; color: #292421; }
+.dash[data-theme='dark'] .preview-light :is(.bg-white, .card) { background-color: #fff; }

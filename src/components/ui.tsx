@@ -13,7 +13,7 @@ export const titleOf = (p: { title: string; titleEn: string | null }, l: Locale)
 
 export function ProductArt({ p, w = 400, className = '' }: { p: CardProduct; w?: number; className?: string }) {
   const img = p.images[0]?.fileId;
-  return img ? <img src={`/api/img/${img}?w=${w}`} alt={p.title} loading="lazy" className={`size-full object-cover ${className}`} /> : <Cover kind={p.category.cover} title={p.title} style={p.coverStyle} seed={p.id} className={className} />;
+  return img ? <img src={`/api/img/${img}?v=2&w=${w}`} alt={p.title} loading="lazy" className={`size-full object-cover ${className}`} /> : <Cover kind={p.category.cover} title={p.title} style={p.coverStyle} seed={p.id} className={className} />;
 }
 export function Stars({ value, n, size = 15 }: { value: number; n?: number; size?: number }) {
   return <span className="num inline-flex items-center gap-1 text-[13px] text-text" aria-label={`${value.toFixed(1)} / 5`}><Star size={size} className="fill-primary text-primary" /><b className="font-semibold">{value.toFixed(1)}</b>{n != null && <span className="text-muted">({num(n)})</span>}</span>;
@@ -84,7 +84,7 @@ export function Status({ s, l }: { s: string; l: Locale }) { const x = STATUS[s]
 export const Tag = ({ tone = 'mute', children }: { tone?: string; children: ReactNode }) => <span className={`badge ${TONE[tone]}`}>{children}</span>;
 
 export function StoreLogo({ s, size = 56 }: { s: { name: string; accent: string; logoFileId: string | null }; size?: number }) {
-  return s.logoFileId ? <img src={`/api/img/${s.logoFileId}?w=160`} alt="" width={size} height={size} className="shrink-0 rounded-2xl border border-white bg-white object-cover" style={{ width: size, height: size }} /> : <span className="grid shrink-0 place-items-center rounded-2xl font-display font-semibold text-white" style={{ width: size, height: size, background: s.accent, fontSize: size * 0.42 }} aria-hidden>{s.name.replace(/^(متجر|استوديو|دار|ال)\s*/, '').trim()[0]}</span>;
+  return s.logoFileId ? <img src={`/api/img/${s.logoFileId}?v=2&w=160`} alt="" width={size} height={size} className="shrink-0 rounded-2xl border border-white bg-white object-cover" style={{ width: size, height: size }} /> : <span className="grid shrink-0 place-items-center rounded-2xl font-display font-semibold text-white" style={{ width: size, height: size, background: s.accent, fontSize: size * 0.42 }} aria-hidden>{s.name.replace(/^(متجر|استوديو|دار|ال)\s*/, '').trim()[0]}</span>;
 }
 /** مخطط أعمدة بسيط بلا مكتبات: قيمة واحدة لكل يوم أو شهر */
 export function BarChart({ data, fmt, label }: { data: { k: string; v: number }[]; fmt: (n: number) => string; label: string }) {

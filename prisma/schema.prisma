@@ -126,6 +126,7 @@ model User {
   email           String         @unique
   name            String
   phone           String?
+  phoneVerifiedAt DateTime?
   passwordHash    String
   role            Role           @default(USER)
   status          AccountStatus  @default(ACTIVE)
@@ -208,6 +209,8 @@ model Store {
   socials         Json           @default("{}")
   oldSlugs        String[]       @default([])
   setup           Json           @default("{}")
+  /// تصميم صفحة المتجر من المحرّر: الشريط العلوي، الواجهة، الخلفية، والأقسام بترتيبها
+  page            Json           @default("{}")
   bank            String?
   /// بوابة ميسر الخاصة بالبائع. السري مشفّر، ويبقى بعد الإيقاف لأن استرداد الطلبات القديمة يحتاجه
   payEnabled         Boolean     @default(false)

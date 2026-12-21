@@ -181,10 +181,10 @@ export function Gallery({ items, children, title }: { items: string[]; children:
   return (
     <div>
       <button type="button" className="block aspect-[4/3] w-full cursor-zoom-in overflow-hidden rounded-3xl border bg-white" onClick={() => setZoom(true)} aria-label={t('تكبير الصورة', 'Zoom image')}>
-        <img src={`/api/img/${items[i]}?w=1200`} alt={title} className="size-full object-cover" />
+        <img src={`/api/img/${items[i]}?v=2&w=1200`} alt={title} className="size-full object-cover" />
       </button>
-      {items.length > 1 && <div className="scroller mt-3 !gap-2">{items.map((x, k) => <button key={x} type="button" onClick={() => set(k)} aria-current={k === i} className={`aspect-[4/3] w-20 shrink-0 overflow-hidden rounded-xl border-2 ${k === i ? 'border-primary' : 'border-transparent'}`}><img src={`/api/img/${x}?w=160`} alt="" className="size-full object-cover" /></button>)}</div>}
-      {zoom && <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[80] grid place-items-center bg-ink/90 p-4" onClick={() => setZoom(false)}><img src={`/api/img/${items[i]}?w=1600`} alt={title} className="max-h-full max-w-full rounded-xl object-contain" /><button type="button" autoFocus className="icon-btn absolute end-4 top-4 bg-white" aria-label={t('إغلاق', 'Close')}><X size={20} /></button></div>}
+      {items.length > 1 && <div className="scroller mt-3 !gap-2">{items.map((x, k) => <button key={x} type="button" onClick={() => set(k)} aria-current={k === i} className={`aspect-[4/3] w-20 shrink-0 overflow-hidden rounded-xl border-2 ${k === i ? 'border-primary' : 'border-transparent'}`}><img src={`/api/img/${x}?v=2&w=160`} alt="" className="size-full object-cover" /></button>)}</div>}
+      {zoom && <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[80] grid place-items-center bg-ink/90 p-4" onClick={() => setZoom(false)}><img src={`/api/img/${items[i]}?v=2&w=1600`} alt={title} className="max-h-full max-w-full rounded-xl object-contain" /><button type="button" autoFocus className="icon-btn absolute end-4 top-4 bg-white" aria-label={t('إغلاق', 'Close')}><X size={20} /></button></div>}
     </div>
   );
 }
@@ -198,7 +198,7 @@ const ERR: Record<string, [string, string]> = {
   malware: ['رُفض الملف لأسباب أمنية', 'File rejected for security reasons'], scan: ['تعذّر فحص الملف. أعد المحاولة.', 'Could not scan the file. Try again.'], login: ['سجّل الدخول أولًا', 'Sign in first'], rate: ['ملفات كثيرة خلال وقت قصير', 'Too many uploads'], forbidden: ['لا تملك صلاحية الرفع', 'You cannot upload here'],
 };
 /** رفع مجزّأ: ينقطع الاتصال فيكمل من آخر جزء وصل، حتى بعد تحديث الصفحة */
-async function upload(file: File, purpose: string, onProgress: (p: number) => void): Promise<string> {
+export async function upload(file: File, purpose: string, onProgress: (p: number) => void): Promise<string> {
   const memo = `up:${purpose}:${file.name}:${file.size}:${file.lastModified}`;
   type Session = { id: string; partSize: number; received: number[]; status?: string };
   const resume = async (): Promise<Session | null> => {
@@ -245,7 +245,7 @@ export function Uploader({ purpose, accept, multiple, label, hint, name, onDone,
   return (
     <div>
       <div className="relative flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-[#c9d5ee] bg-paper px-4 py-6 text-center transition hover:border-primary/50" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); take([...e.dataTransfer.files]); }}>
-        {shown ? <img src={`/api/img/${shown}?w=400`} alt="" className="max-h-28 rounded-lg object-contain" /> : <UploadCloud size={26} className="text-primary" />}
+        {shown ? <img src={`/api/img/${shown}?v=2&w=400`} alt="" className="max-h-28 rounded-lg object-contain" /> : <UploadCloud size={26} className="text-primary" />}
         <button type="button" className="btn-soft btn-sm" onClick={() => input.current?.click()}>{label}</button>
         {hint && <p className="text-[13px] text-muted">{hint}</p>}
         <input ref={input} type="file" accept={accept} multiple={multiple} className="sr-only" tabIndex={-1} aria-label={label} onChange={(e) => { take([...(e.target.files ?? [])]); e.target.value = ''; }} />

@@ -80,7 +80,7 @@ export function StoreWizard({ init, host, terms }: { init: Init; host: string; t
       <section data-step="1" hidden={step !== 1} className="step-in">
         <div className="mb-6 text-center"><h2 className="text-xl">{t('شعار متجرك', 'Your store logo')}</h2><p className="mt-1 text-sm text-muted">{t('يظهر في صفحة متجرك وجنب كل منتج. تقدر تغيّره بعدين.', 'Shown on your store and next to every product. You can change it later.')}</p></div>
         <div className="flex flex-col items-center gap-5">
-          <span className="grid size-28 place-items-center overflow-hidden rounded-[28px] border-2 border-dashed bg-paper text-muted">{logo ? <img src={`/api/img/${logo}?w=240`} alt="" className="size-full object-cover" /> : <span className="grid place-items-center gap-1 text-xs"><Img size={28} />{t('بدون شعار', 'No logo')}</span>}</span>
+          <span className="grid size-28 place-items-center overflow-hidden rounded-[28px] border-2 border-dashed bg-paper text-muted">{logo ? <img src={`/api/img/${logo}?v=2&w=240`} alt="" className="size-full object-cover" /> : <span className="grid place-items-center gap-1 text-xs"><Img size={28} />{t('بدون شعار', 'No logo')}</span>}</span>
           <div className="w-full max-w-sm"><Uploader purpose="STORE_IMAGE" accept="image/png,image/jpeg,image/webp" name="logoFileId" preview={null} label={t('ارفع الشعار', 'Upload logo')} hint={t('مربع، 400×400 أو أكبر', 'Square, 400×400 or larger')} onDone={async (id) => { setLogo(id); return true; }} /></div>
         </div>
       </section>

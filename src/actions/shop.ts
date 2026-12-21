@@ -1,4 +1,5 @@
 'use server';
+import { needsPhone } from '@/lib/sms';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
@@ -67,6 +68,7 @@ export const applyCoupon = action(async (fd) => {
 
 export const placeOrder = action(async (fd, t) => {
   const u = await requireUser('/cart');
+  if (needsPhone(u)) redirect('/account/phone?next=/cart');
   if (!(await rateLimit(`order:${u.id}`, 20, 3600))) fail('طلبات كثيرة خلال وقت قصير.', 'Too many orders in a short time.');
   if (!bool(fd, 'consent')) fail('وافق على بدء توفير المحتوى الرقمي فورًا لإتمام الشراء', 'Agree to immediate digital delivery to complete the purchase', 'consent');
   const key = id(fd, 'key');

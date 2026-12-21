@@ -15,7 +15,8 @@ export default async function Layout({ children }: { children: ReactNode }) {
       { href: '/seller/coupons', label: t('التسويق', 'Marketing'), icon: 'TicketPercent' },
       { href: '/seller/wallet', label: t('المحفظة والسحب', 'Wallet'), icon: 'Wallet' },
       { href: '/seller/plan', label: t('الباقة', 'Plan'), icon: 'Crown' },
-      { href: '/seller/store', label: t('إعدادات المتجر', 'Store settings'), icon: 'Settings' },
+      { href: '/seller/store/design', label: t('تصميم المتجر', 'Store design'), icon: 'Palette' },
+      { href: '/seller/store', exact: true, label: t('إعدادات المتجر', 'Store settings'), icon: 'Settings' },
     ] },
     { title: t('المنصة', 'Platform'), items: [
       { href: '/market', label: t('سوق زَبون', 'ZABOON market'), icon: 'Store' },

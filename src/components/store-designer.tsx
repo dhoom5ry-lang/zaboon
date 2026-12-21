@@ -12,9 +12,9 @@ export function StoreDesigner({ name, text, logo: l0, cover: c0, accent: a0 }: {
     <div className="grid gap-6 lg:grid-cols-2">
       <figure className="lg:order-last lg:sticky lg:top-28 lg:self-start"><figcaption className="label">{t('هكذا يراه الزبون', 'What buyers see')}</figcaption>
         <div className="overflow-hidden rounded-2xl border bg-paper">
-          <div className="h-28" style={{ background: accent }}>{cover && <img src={`/api/img/${cover}?w=800`} alt="" className="size-full object-cover" />}</div>
+          <div className="h-28" style={{ background: accent }}>{cover && <img src={`/api/img/${cover}?v=2&w=800`} alt="" className="size-full object-cover" />}</div>
           <div className="px-4 pb-5">
-            <div className="relative -mt-8 size-16 overflow-hidden rounded-2xl border-4 border-paper">{logo ? <img src={`/api/img/${logo}?w=160`} alt="" className="size-full bg-white object-cover" /> : <span className="grid size-full place-items-center font-display text-2xl font-semibold text-white" style={{ background: accent }}>{name.replace(/^(متجر|استوديو|دار|ال)\s*/, '').trim()[0]}</span>}</div>
+            <div className="relative -mt-8 size-16 overflow-hidden rounded-2xl border-4 border-paper">{logo ? <img src={`/api/img/${logo}?v=2&w=160`} alt="" className="size-full bg-white object-cover" /> : <span className="grid size-full place-items-center font-display text-2xl font-semibold text-white" style={{ background: accent }}>{name.replace(/^(متجر|استوديو|دار|ال)\s*/, '').trim()[0]}</span>}</div>
             <p className="mt-2 font-display text-lg font-semibold text-ink">{name}</p><p className="line-clamp-2 text-[13px] text-muted">{text || t('وصف متجرك يظهر هنا', 'Your description appears here')}</p>
             <div className="mt-4 grid grid-cols-2 gap-3" aria-hidden>{[0, 1].map((i) => <div key={i} className="overflow-hidden rounded-xl border bg-white"><div className="aspect-[4/3] opacity-20" style={{ background: accent }} /><div className="space-y-1.5 p-3"><div className="h-2.5 w-4/5 rounded bg-[#EADBCB]" /><div className="h-2.5 w-2/5 rounded bg-[#EADBCB]" /></div></div>)}</div>
           </div>

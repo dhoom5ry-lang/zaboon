@@ -1,4 +1,5 @@
 'use server';
+import { pageImages, readPage } from '@/lib/store-page';
 import { ACTIVITIES } from '@/lib/activities';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -357,3 +358,17 @@ export const buyPlan = action(async (fd) => {
 });
 
 
+
+/** يحفظ تصميم صفحة المتجر من المحرّر: يتحقق أن كل صورة ملك البائع */
+export const saveStorePage = action(async (fd, t) => {
+  const { user, store } = await requireSeller();
+  let raw: unknown = {};
+  try { raw = JSON.parse(String(fd.get('page') ?? '{}')); } catch { fail('تعذّر قراءة التصميم. حدّث الصفحة وجرّب مرة ثانية.', 'Could not read the design. Refresh and try again.'); }
+  const page = readPage(raw);
+  for (const f of pageImages(page)) if (!(await ownReadyFile(f, user.id, 'STORE_IMAGE'))) fail('فيه صورة ما تخص متجرك. ارفعها من جديد.', 'One image does not belong to your store. Upload it again.');
+  const cover = id(fd, 'coverFileId');
+  const coverOk = cover && (await ownReadyFile(cover, user.id, 'STORE_IMAGE'));
+  await db.store.update({ where: { id: store.id }, data: { page: page as object, ...(coverOk ? { coverFileId: cover } : {}) } });
+  revalidatePath(`/${store.slug}`); revalidatePath('/seller/store/design');
+  return { ok: t('انحفظ تصميم متجرك', 'Your store design is saved') };
+});
