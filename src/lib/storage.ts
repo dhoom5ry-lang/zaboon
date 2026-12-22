@@ -14,7 +14,7 @@ export const PART_SIZE = (NETLIFY ? 4 : 5) * MB;
 /** ما يقبله كل غرض رفع. الصور العامة محصورة في صيغ يعاد ترميزها في الخادم. */
 export const PURPOSES = {
   PRODUCT_IMAGE: { exts: ['png', 'jpg', 'jpeg', 'webp'], max: 12 * MB, public: true },
-  STORE_IMAGE: { exts: ['png', 'jpg', 'jpeg', 'webp'], max: 8 * MB, public: true },
+  STORE_IMAGE: { exts: ['png', 'jpg', 'jpeg', 'webp'], max: 16 * MB, public: true },
   REVIEW_IMAGE: { exts: ['png', 'jpg', 'jpeg', 'webp'], max: 8 * MB, public: true },
   SITE_IMAGE: { exts: ['png', 'jpg', 'jpeg', 'webp'], max: 12 * MB, public: true },
   PRODUCT_FILE: {

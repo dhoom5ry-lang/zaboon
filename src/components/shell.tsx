@@ -8,7 +8,7 @@ import { getSettings } from '@/lib/settings';
 import { getT } from '@/lib/i18n';
 import { env } from '@/lib/env';
 import { Wordmark } from './brand';
-import { BellLink, BottomNav, CartLink, FavLink, HeaderNav, LangButton, MobileMenu, SearchBox, type NavCat } from './nav';
+import { BellLink, BottomNav, CartLink, FavLink, HeaderNav, LangButton, MobileMenu, NotOnStore, SearchBox, type NavCat } from './nav';
 
 /** القائمة وعدد منتجات العرض واحدة لكل الزوار، فتُحفظ دقيقة في الذاكرة بدل قراءتها مع كل صفحة */
 const kept = new Map<string, { at: number; v: Promise<[NavCat[], number]> }>();
@@ -32,7 +32,7 @@ async function navCats(l: 'ar' | 'en'): Promise<NavCat[]> {
 
 export async function Logo({ height = 36 }: { height?: number }) {
   const s = await getSettings();
-  if (s.logoFileId) return <img src={`/api/img/${s.logoFileId}?w=400`} alt={s.nameAr} style={{ height }} className="w-auto" />;
+  if (s.logoFileId) return <img src={`/api/img/${s.logoFileId}?w=800`} alt={s.nameAr} style={{ height }} className="w-auto" />;
   return <span className="flex items-center gap-2.5"><Wordmark className="h-9 text-ink lg:h-[46px]" label={`${s.nameAr} ${s.nameEn}`} /></span>;
 }
 
@@ -46,20 +46,20 @@ export async function Header() {
       {demo > 0 && <p className="no-print bg-ink px-4 py-2 text-center text-[13px] text-white">{t('نسخة عرض: المنتجات والمتاجر والمبيعات والتقييمات الظاهرة بيانات تجريبية.', 'Preview: the products, stores, sales and reviews shown are sample data.')}{env.paymentProvider === 'sandbox' && ` ${t('الدفع تجريبي ولا يُسحب أي مبلغ.', 'Payments are simulated. No money is taken.')}`}</p>}
       <header className="no-print sticky top-0 z-50 border-b bg-white">
         <div className="wrap flex h-17 items-center gap-1.5 lg:h-19 lg:gap-3">
-          <MobileMenu cats={cats} user={u?.name ?? null} sell={<Link href={sell.href} className="btn-primary w-full">{sell.label}</Link>} />
+          <MobileMenu cats={cats} user={u?.name ?? null} sell={<NotOnStore><Link href={sell.href} className="btn-primary w-full">{sell.label}</Link></NotOnStore>} />
           <Link href="/market" aria-label={t('زَبون، الرئيسية', 'ZABOON home')} className="shrink-0 rounded-lg"><Logo /></Link>
           <div className="mx-auto hidden max-w-2xl flex-1 px-4 lg:block"><SearchBox /></div>
           <div className="ms-auto flex items-center lg:ms-0"><span className="max-sm:hidden"><LangButton /></span>{u && <BellLink n={unread} />}<FavLink /><CartLink n={cart} /></div>
           {u ? (
-            <details className="relative max-lg:hidden">
+            <NotOnStore><details className="relative max-lg:hidden">
               <summary className="flex min-h-11 items-center gap-2 rounded-xl px-2.5 text-[15px] font-medium text-ink hover:bg-tint"><span className="grid size-8 place-items-center rounded-full bg-ink text-sm font-semibold text-white">{u.name[0]}</span><span className="max-w-24 truncate">{u.name.split(' ')[0]}</span></summary>
               <div className="absolute end-0 top-full z-50 mt-2 w-56 rounded-2xl border bg-white p-2 text-[15px] shadow-lift">
                 {[['/account', t('حسابي', 'My account')], ['/account/library', t('مكتبتي الرقمية', 'My library')], ['/account/orders', t('طلباتي', 'Orders')], ...(u.store ? [['/seller', t('لوحة البائع', 'Seller dashboard')]] : []), ...(can(u.role, 'stats') ? [['/admin', t('لوحة الإدارة', 'Admin')]] : [])].map(([h, l]) => <Link key={h} href={h} className="block rounded-xl px-3 py-2 hover:bg-tint">{l}</Link>)}
                 <form action="/logout" method="post"><button className="w-full rounded-xl px-3 py-2 text-start text-bad hover:bg-bad/5">{t('تسجيل الخروج', 'Sign out')}</button></form>
               </div>
-            </details>
+            </details></NotOnStore>
           ) : <Link href="/login" className="btn-line max-lg:hidden">{t('تسجيل الدخول', 'Sign in')}</Link>}
-          <Link href={sell.href} className="btn-primary max-lg:hidden">{sell.label}</Link>
+          <NotOnStore><Link href={sell.href} className="btn-primary max-lg:hidden">{sell.label}</Link></NotOnStore>
         </div>
         <div className="wrap pb-3 lg:hidden"><SearchBox /></div>
         <HeaderNav cats={cats} />

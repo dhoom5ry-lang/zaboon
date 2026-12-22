@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from '@/components/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { useParams, usePathname, useRouter } from 'next/navigation';
 import { Bell, Clock, Compass, Globe, Heart, House, LayoutGrid, LibraryBig, Menu, Search, ShoppingCart, Store, TrendingUp, User, X } from 'lucide-react';
 import { Icon } from './icons';
 import { Cover } from './cover';
@@ -91,6 +91,11 @@ export function HeaderNav({ cats }: { cats: NavCat[] }) {
   );
 }
 
+/** يخفي ما بداخله في صفحة المتجر نفسها (/اسم-المتجر)، فتبقى واجهة للزبون بلا أدوات البائع */
+export function NotOnStore({ children }: { children: ReactNode }) {
+  const p = usePathname(), { slug } = useParams();
+  return slug && p.split('/').filter(Boolean).length === 1 ? null : children;
+}
 export function MobileMenu({ cats, user, sell }: { cats: NavCat[]; user: string | null; sell: ReactNode }) {
   const { t } = useT(); const [open, set] = useState(false); const path = usePathname();
   useEffect(() => set(false), [path]);

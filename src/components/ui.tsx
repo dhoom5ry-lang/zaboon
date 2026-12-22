@@ -84,7 +84,7 @@ export function Status({ s, l }: { s: string; l: Locale }) { const x = STATUS[s]
 export const Tag = ({ tone = 'mute', children }: { tone?: string; children: ReactNode }) => <span className={`badge ${TONE[tone]}`}>{children}</span>;
 
 export function StoreLogo({ s, size = 56 }: { s: { name: string; accent: string; logoFileId: string | null }; size?: number }) {
-  return s.logoFileId ? <img src={`/api/img/${s.logoFileId}?w=160`} alt="" width={size} height={size} className="shrink-0 rounded-2xl border border-white bg-white object-cover" style={{ width: size, height: size }} /> : <span className="grid shrink-0 place-items-center rounded-2xl font-display font-semibold text-white" style={{ width: size, height: size, background: s.accent, fontSize: size * 0.42 }} aria-hidden>{s.name.replace(/^(متجر|استوديو|دار|ال)\s*/, '').trim()[0]}</span>;
+  return s.logoFileId ? <img src={`/api/img/${s.logoFileId}?s=${size > 56 ? 400 : 160}`} alt="" width={size} height={size} className="shrink-0 rounded-2xl border border-white bg-white object-cover" style={{ width: size, height: size }} /> : <span className="grid shrink-0 place-items-center rounded-2xl font-display font-semibold text-white" style={{ width: size, height: size, background: s.accent, fontSize: size * 0.42 }} aria-hidden>{s.name.replace(/^(متجر|استوديو|دار|ال)\s*/, '').trim()[0]}</span>;
 }
 /** مخطط أعمدة بسيط بلا مكتبات: قيمة واحدة لكل يوم أو شهر */
 export function BarChart({ data, fmt, label }: { data: { k: string; v: number }[]; fmt: (n: number) => string; label: string }) {

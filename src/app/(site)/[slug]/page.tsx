@@ -3,12 +3,11 @@ import Link from '@/components/link';
 import { notFound, redirect } from 'next/navigation';
 import { BadgeCheck } from 'lucide-react';
 import { db } from '@/lib/db';
-import { env } from '@/lib/env';
 import { getUser, visitorId, visitSource } from '@/lib/auth';
 import { explore, favoriteIds, list, storeStats } from '@/lib/catalog';
 import { count, date, num, productsLabel, salesLabel } from '@/lib/format';
 import { getT } from '@/lib/i18n';
-import { FollowButton, ShareButton } from '@/components/client';
+import { FollowButton } from '@/components/client';
 import { Symbol } from '@/components/brand';
 import { Empty, Grid, Pager, ProductCard, SectionHead, Stars, StoreLogo } from '@/components/ui';
 
@@ -30,9 +29,9 @@ export default async function StorePage({ params, searchParams }: P) {
   const base = `/${s.slug}`;
   return (
     <>
-      <div className="relative h-40 overflow-hidden sm:h-60" style={{ background: s.accent }}>{s.coverFileId ? <img src={`/api/img/${s.coverFileId}?w=1600`} alt="" className="size-full object-cover" /> : <Symbol className="absolute -bottom-10 end-[6%] h-[150%] text-white/15" dot="rgb(255 255 255 / .15)" />}</div>
+      <div className="relative h-40 overflow-hidden sm:h-60" style={{ background: s.accent }}>{s.coverFileId ? <img src={`/api/img/${s.coverFileId}?w=2400`} srcSet={[1200, 2400, 3840].map((w) => `/api/img/${s.coverFileId}?w=${w} ${w}w`).join(', ')} sizes="max(100vw, 1000px)" fetchPriority="high" alt="" className="size-full object-cover" /> : <Symbol className="absolute -bottom-10 end-[6%] h-[150%] text-white/15" dot="rgb(255 255 255 / .15)" />}</div>
       <div className="wrap">
-        <div className="relative -mt-12 flex flex-wrap items-end gap-x-5 gap-y-4"><div className="rounded-[22px] border-4 border-paper"><StoreLogo s={s} size={96} /></div><div className="flex gap-2 sm:order-last sm:ms-auto">{u?.id === s.ownerId ? <Link href="/seller/store" className="btn-line">{t('تعديل المتجر', 'Edit store')}</Link> : <FollowButton id={s.id} on={!!follow} />}<ShareButton title={s.name} url={`${env.appUrl}/${encodeURIComponent(s.slug)}`} /></div></div>
+        <div className="relative -mt-12 flex flex-wrap items-end gap-x-5 gap-y-4"><div className="rounded-[22px] border-4 border-paper"><StoreLogo s={s} size={96} /></div>{u?.id !== s.ownerId && <div className="flex gap-2 sm:order-last sm:ms-auto"><FollowButton id={s.id} on={!!follow} /></div>}</div>
         <h1 className="mt-4 flex items-center gap-2 text-2xl sm:text-3xl">{s.name}{s.verifiedAt && <span className="inline-flex items-center gap-1 rounded-lg bg-tint px-2 py-1 font-sans text-[13px] font-medium text-primary"><BadgeCheck size={16} />{t('بائع موثّق', 'Verified')}</span>}</h1>
         <p className="mt-2 max-w-[65ch] text-base text-muted">{s.description}</p>
         <dl className="num mt-4 flex flex-wrap gap-x-7 gap-y-2 text-[15px] text-ink">{st.reviews > 0 && <div><Stars value={st.rating} n={st.reviews} size={17} /></div>}<div>{productsLabel(st.products, l)}</div><div>{salesLabel(st.sales, l)}</div><div>{num(st.followers)} {t('متابع', 'followers')}</div><div>{t('انضم', 'Joined')} {date(s.approvedAt ?? s.createdAt, l)}</div></dl>

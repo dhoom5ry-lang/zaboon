@@ -226,10 +226,13 @@ async function upload(file: File, purpose: string, onProgress: (p: number) => vo
   onProgress(100);
   return s.id;
 }
-export function Uploader({ purpose, accept, multiple, label, hint, name, onDone, preview }: { purpose: string; accept: string; multiple?: boolean; label: string; hint?: string; name?: string; onDone?: (id: string) => Promise<boolean>; preview?: string | null }) {
+export function Uploader({ purpose, accept, multiple, label, hint, name, onDone, preview, min }: { min?: number; purpose: string; accept: string; multiple?: boolean; label: string; hint?: string; name?: string; onDone?: (id: string) => Promise<boolean>; preview?: string | null }) {
   const { t } = useT(); const r = useRouter();
   const [jobs, set] = useState<{ n: string; p: number; e?: string }[]>([]); const [ids, setIds] = useState<string[]>([]); const input = useRef<HTMLInputElement>(null);
+  const [small, setSmall] = useState('');
   const take = async (files: File[]) => {
+    setSmall('');
+    if (min && files[0]) createImageBitmap(files[0]).then((b) => { if (b.width < min) setSmall(`${b.width}×${b.height}`); b.close(); }).catch(() => {});
     for (const f of files.slice(0, multiple ? 20 : 1)) {
       const upd = (x: object) => set((l) => l.map((j) => (j.n === f.name ? { ...j, ...x } : j)));
       set((l) => [...l.filter((j) => j.n !== f.name), { n: f.name, p: 1 }]);
@@ -251,6 +254,7 @@ export function Uploader({ purpose, accept, multiple, label, hint, name, onDone,
         <input ref={input} type="file" accept={accept} multiple={multiple} className="sr-only" tabIndex={-1} aria-label={label} onChange={(e) => { take([...(e.target.files ?? [])]); e.target.value = ''; }} />
         {name && <input type="hidden" name={name} value={ids.join(',')} />}
       </div>
+      {small && <p role="status" className="mt-2 rounded-xl bg-tint px-3.5 py-2.5 text-sm text-ink">{t(`مقاس صورتك ${small}، وقد تظهر غير حادة على الشاشات الكبيرة. ارفع نسخة عرضها ${min} بكسل أو أكثر لأعلى جودة.`, `Your image is ${small} and may look soft on large screens. Upload one at least ${min}px wide for best quality.`)}</p>}
       {jobs.map((j) => <div key={j.n} className="mt-2 rounded-xl border bg-white px-3.5 py-2.5 text-sm"><div className="flex justify-between gap-3"><span className="truncate" dir="auto">{j.n}</span><span className="num shrink-0 text-muted">{j.e ? '' : j.p >= 100 ? t('اكتمل', 'Done') : j.p >= 95 ? t('يُفحص', 'Checking') : `${j.p}%`}</span></div>{j.e ? <p role="alert" className="mt-1 text-bad">{j.e}</p> : <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-tint"><div className="h-full bg-primary transition-all" style={{ width: `${j.p}%` }} /></div>}</div>)}
     </div>
   );
