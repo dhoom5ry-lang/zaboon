@@ -126,8 +126,9 @@ const progress = (pc, msg) => {
 };
 
 const read = async (src, lead) => {
+  if (IDV.jpeg && !ONC) IDV.P.front = IDV.jpeg(src);
   cv = prep(src);
-  open(`<h2>نقرأ بيانات الهوية</h2><p class="mu">القراءة تصير داخل جهازك، والصورة ما تطلع منه.</p>
+  open(`<h2>نقرأ بيانات الهوية</h2><p class="mu">${ONC ? 'القراءة تصير داخل جهازك، والصورة ما تطلع منه.' : 'نقرأ البيانات داخل جهازك أولًا، وبعد تأكيدك ترسل الصورة مشفّرة لمسؤول التوثيق في زَبون.'}</p>
     <div class="idcam" style="margin-top:14px"><img id="idv-pv" alt="صورة الهوية الملتقطة"></div>
     <div class="idbar"><i id="idv-pr"></i></div><p class="mu" id="idv-pm" style="font-size:14px">نجهّز أداة القراءة…</p>`, 'idv');
   $('#idv-pv').src = cv.toDataURL('image/jpeg', .7);
@@ -161,7 +162,7 @@ const read = async (src, lead) => {
 IDV.start = () => {
   const v = S.ver, lead = SADOCS[v.doc];
   const live = !ONC && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
-  open(`<h2>تصوير ${esc(v.doc)}</h2><p class="mu">صوّر الوجه الأمامي داخل الإطار. نقرأ البيانات داخل جهازك، وما نرفع الصورة ولا نحفظها.</p>
+  open(`<h2>تصوير ${esc(v.doc)}</h2><p class="mu">صوّر الوجه الأمامي داخل الإطار.${ONC ? ' نقرأ البيانات داخل جهازك، وما نرفع الصورة ولا نحفظها.' : ' نقرأ البيانات داخل جهازك، والصورة ترسل مشفّرة لمسؤول التوثيق فقط.'}</p>
     <div class="idcam" id="idv-cam" style="margin-top:14px">${live ? '<video id="idv-v" playsinline muted autoplay></video>' : `<span class="idph">${IL('id-card', 44)}<b>ضع الهوية على سطح داكن</b><small>بإضاءة واضحة وبدون انعكاس</small></span>`}<i class="fr" aria-hidden="true"></i></div>
     <p class="mu" id="idv-msg" style="font-size:14px;margin-top:10px">${live ? 'نشغّل الكاميرا…' : 'اضغط الزر، وبتفتح كاميرا جوالك.'}</p>
     <input type="file" id="idv-f" accept="image/*" capture="environment" hidden>
@@ -235,7 +236,7 @@ const form = (f, lead, note) => {
       <p class="ckl" id="idv-err" role="alert" style="color:light-dark(#c22b3b,#ff98a2);display:none"></p>
       <div class="row"><button class="bt bl" id="idv-ok" type="submit">${IL('check', 18)}البيانات صحيحة</button><button class="bt dl" type="button" id="idv-re">${IL('camera', 18)}إعادة التصوير</button></div>
     </form>
-    <p class="mu" style="font-size:13px;margin-top:14px">${IL('lock', 14)} نحتفظ فقط بالاسم وآخر 4 أرقام من ${kind}. الصورة والرقم كامل ينحذفون من جهازك بعد التأكيد.</p>`, 'idv');
+    <p class="mu" style="font-size:13px;margin-top:14px">${IL('lock', 14)} ${ONC ? `نحتفظ فقط بالاسم وآخر 4 أرقام من ${kind}. الصورة والرقم كامل ينحذفون من جهازك بعد التأكيد.` : `على جهازك نحتفظ بالاسم وآخر 4 أرقام فقط. الرقم الكامل والصورة يُحفظان مشفّرين في خادم زَبون، ولا يشوفهم إلا مسؤول التوثيق، وكل مشاهدة مسجّلة.`}</p>`, 'idv');
   $('#idv-no').oninput = e => { e.target.value = ar(e.target.value).replace(/\D/g, '').slice(0, 10); };
   $('#idv-re').onclick = IDV.start;
   $('#idv-fm').onsubmit = e => {
@@ -250,8 +251,9 @@ const form = (f, lead, note) => {
     v.id = { nm, mask: '••••••' + no.slice(6), doc: v.doc, at: now() };
     v.st = 'id';
     save();
+    if (IDV.P) IDV.P.id = { nm, en: $('#idv-en').value.trim(), no, dob: ar($('#idv-dob').value.trim()), ex: ar(ex), ocr: f };
     wipe();
-    IDV.sms();
+    IDV.after ? IDV.after('id') : IDV.sms();
     app('verify');
   };
 };
@@ -389,7 +391,7 @@ const smsCode = (n, ch, tcode) => {
       v.phone = '05••••' + n.slice(-4); v.ch = ch == 'wa' ? 'wa' : 'sms'; v.phoneTrial = !!tcode;
       v.st = 'ok'; v.okAt = now();
       save();
-      open(`<h2>وصل طلب توثيقك</h2><p class="mu">تأكدنا من هويتك ورقم جوالك، وتراجع إدارة زَبون طلبك الحين. يفتح متجرك للبيع أول ما توافق.</p>${smsSteps(true)}<div class="row"><button class="bt bl" data-x>تمام</button></div>`);
+      open(`<h2>وصل طلب توثيقك</h2><p class="mu">${tcode ? 'سجّلنا رقم جوالك برمز تجريبي (غير متحقق للحين). ' : 'تأكدنا من رقم جوالك. '}مسؤول التوثيق في زَبون يراجع مستنداتك الحين، ويفتح متجرك للبيع أول ما يعتمدها.</p>${smsSteps(true)}<div class="row"><button class="bt bl" data-x>تمام</button></div>`);
       app('verify');
     } catch (x) {
       err(/expired/.test(x && x.code) ? 'انتهت صلاحية الرمز. اطلب رمز جديد.' : 'الرمز غير صحيح. تأكد منه وجرّب مرة ثانية.');
@@ -405,22 +407,34 @@ IDV.doc = () => {
       <label for="idv-dn">${d.nm}</label><input id="idv-dn" autocomplete="organization" value="">
       <label for="idv-dno">${d.no}</label><input id="idv-dno" dir="ltr" autocomplete="off" placeholder="${d.ph}" maxlength="20">
       <label for="idv-dex">تاريخ الانتهاء</label><input id="idv-dex" dir="ltr" autocomplete="off" placeholder="yyyy/mm/dd">
+      ${ONC ? '' : `<label for="idv-rep">صفتك في المنشأة</label><select id="idv-rep"><option value="owner">مالك</option><option value="manager">مدير</option><option value="agent">مفوّض بوكالة أو تفويض</option></select>
+      <label for="idv-dimg">صورة الوثيقة أو ملف PDF</label><input id="idv-dimg" type="file" accept="image/*,application/pdf">
+      <div id="idv-dax" hidden><label for="idv-dext">صورة التفويض أو الوكالة</label><input id="idv-dext" type="file" accept="image/*,application/pdf"></div>`}
       <p class="ckl" id="idv-de" role="alert" style="color:light-dark(#c22b3b,#ff98a2);display:none"></p>
       <div class="row"><button class="bt bl" type="submit">${IL('check', 18)}البيانات صحيحة</button><button class="bt dl" type="button" data-x>إلغاء</button></div>
     </form>
-    <p class="mu" style="font-size:13px;margin-top:14px">${IL('lock', 14)} نحتفظ بالاسم وآخر 4 خانات من الرقم فقط.</p>`, 'idv');
+    <p class="mu" style="font-size:13px;margin-top:14px">${IL('lock', 14)} ${ONC ? 'نحتفظ بالاسم وآخر 4 خانات من الرقم فقط.' : 'الوثيقة والرقم يُحفظان مشفّرين في خادم زَبون للمراجعة فقط. إذا ربطت المنصة خدمة «واثق» نتحقق من السجل من المصدر الرسمي.'}</p>`, 'idv');
+  const rep = $('#idv-rep'); if (rep) rep.onchange = () => { $('#idv-dax').hidden = rep.value != 'agent'; };
+  const fileData = f => new Promise((ok, no) => { if (!f) return ok(''); if (f.size > 8e6) return no(new Error('big')); if (f.type == 'application/pdf') { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); return; } const u = URL.createObjectURL(f), im = new Image(); im.onload = () => { URL.revokeObjectURL(u); ok(IDV.jpeg(im)); }; im.onerror = () => { URL.revokeObjectURL(u); no(new Error('img')); }; im.src = u; });
   $('#idv-dno').oninput = e => { e.target.value = ar(e.target.value).toUpperCase().replace(/[^A-Z0-9-]/g, ''); };
-  $('#idv-df').onsubmit = e => {
+  $('#idv-df').onsubmit = async e => {
     e.preventDefault();
     const nm = $('#idv-dn').value.trim().replace(/\s+/g, ' '), no = $('#idv-dno').value.trim(), ex = ar($('#idv-dex').value.trim());
     const err = m => { const x = $('#idv-de'); x.textContent = m; x.style.display = 'flex'; };
     if (nm.length < 2) return err('اكتب ' + d.nm + '.');
     if (!d.ok(no)) return err(d.bad);
     if (ex && expired(ex)) return err('الوثيقة منتهية. التوثيق يحتاج وثيقة سارية.');
+    let img = '', extra = '';
+    if (!ONC && IDV.after) {
+      try { img = await fileData($('#idv-dimg').files[0]); extra = await fileData($('#idv-dext')?.files[0]); } catch (x) { return err('ما قدرنا نقرأ الملف. ارفع صورة أو PDF أصغر من 8 ميجابايت.'); }
+      if (!img) return err('ارفع صورة الوثيقة.');
+      if ($('#idv-rep').value == 'agent' && !extra) return err('ارفع التفويض أو الوكالة.');
+    }
     v.id = { nm, mask: '••••' + no.slice(-4), doc: v.doc, at: now() };
     v.st = 'id';
     save();
-    IDV.sms();
+    if (IDV.P && img) IDV.P.biz = { nm, no, ex, rep: $('#idv-rep').value, img, extra };
+    IDV.after ? IDV.after('biz') : IDV.sms();
     app('verify');
   };
 };

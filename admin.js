@@ -2,7 +2,7 @@
 /* ---------- لوحة إدارة زَبون (لصاحب المنصة فقط) ---------- */
 let AD=null,ADL=0,AERR='',RDY=0,OWNR=0,WST=null;
 ready.then(()=>{RDY=1}).catch(()=>{RDY=1});
-if(window.ZADM)document.documentElement.classList.add('zadm');const ZADM=!!window.ZADM,isAdm=()=>ZADM&&!!(R.on&&R.tk&&R.role=='ADMIN');
+if(window.ZADM)document.documentElement.classList.add('zadm');const ZADM=!!window.ZADM,isAdm=()=>ZADM&&!!(R.on&&R.tk&&(R.role=='ADMIN'||R.staff));
 const wapi=async(op,b={})=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),75000);try{const r=await fetch(API+op,{method:'POST',headers:{'content-type':'text/plain'},body:JSON.stringify({tk:R.tk,...b}),signal:c.signal});let d={};try{d=await r.json()}catch{}if(!r.ok||!d.ok){const e=new Error(d.error||'تعذّر الاتصال بالخادم. حاول مرة ثانية.');e.st=r.status;e.out=!!d.out;throw e}return d}catch(x){if(x.st)throw x;throw new Error(x.name=='AbortError'?'الخادم تأخر في الرد. حاول مرة ثانية بعد دقيقة.':'تعذّر الاتصال بالخادم. تأكد من الإنترنت وحاول مرة ثانية.')}finally{clearTimeout(t)}};
 
 /* ملخص المتجر الذي يصل لصاحب المنصة: بلا صور ولا أكواد ولا أرقام جوالات */
@@ -15,7 +15,7 @@ payouts:(s.payouts||[]).slice(0,100).map(p=>({amt:p.amt,st:p.st,at:p.at,b:p.b||'
 rv:{n:(s.reviews||[]).length,wait:(s.reviews||[]).filter(r=>!r.ok).length},vis30:(s.visits||[]).filter(x=>now()-x.at<2592e6).length}};
 
 /* مزامنة الملخص مع الخادم واستلام قرارات صاحب المنصة */
-const wapply=d=>{R.wcfg=d.cfg||{};let ch=0;const dec=d.dec||{};for(const s of R.stores){const x=dec[s.store.slug],ok=x?.ver=='ok'?1:0;if((s.ver.adm||0)!=ok){s.ver.adm=ok;ch=1}if(!x)continue;if(!!x.blocked!=!!s.store.blocked||(x.note||'')!=(s.store.bnote||'')){s.store.blocked=!!x.blocked;s.store.bnote=x.note||'';ch=1}if(x.ver&&x.vat>(s.ver.dat||0)){s.ver.dat=x.vat;s.ver.st=x.ver;s.ver.reason=x.reason||'';ch=1}}if(d.role)R.role=d.role;return ch};
+const wapply=d=>{R.wcfg=d.cfg||{};let ch=0;const dec=d.dec||{};for(const s of R.stores){const x=dec[s.store.slug],ok=x?.ver=='ok'?1:0;if((s.ver.adm||0)!=ok){s.ver.adm=ok;ch=1}if(!x)continue;if(!!x.blocked!=!!s.store.blocked||(x.note||'')!=(s.store.bnote||'')){s.store.blocked=!!x.blocked;s.store.bnote=x.note||'';ch=1}if(x.ver&&x.vat>(s.ver.dat||0)){s.ver.dat=x.vat;s.ver.st=x.ver;s.ver.reason=x.reason||'';ch=1}}if(d.role)R.role=d.role;if('staff' in d){R.staff=d.staff||null;R.perms=d.perms||[];R.staffLabel=d.staffLabel||''}return ch};
 const wsync=async()=>{if(ONC||!R.on||!R.tk)return;try{const d=await wapi('sync',{stores:R.stores.map(snap)});if(wapply(d)){save();if(/^(dash|verify|editor)$/.test(cur))app(cur)}}catch(x){if(x.st==401){R.tk=null;R.role='';try{localStorage.setItem(K,JSON.stringify(R))}catch{}}}};
 window.onSave=()=>{clearTimeout(WST);WST=setTimeout(wsync,3000)};
 ready.then(async()=>{if(ONC&&window.claude?.use){try{const u=await claude.use('user');OWNR=u?await u.isOwner():0}catch{}}if(/^a-/.test(location.hash.slice(1))&&typeof route=='function')route()});
