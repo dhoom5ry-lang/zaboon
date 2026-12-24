@@ -896,3 +896,170 @@ model Issue {
 
   @@index([status, severity, lastSeen])
 }
+
+// ───── مركز التحقق والأمان لموقع زَبون (zaboon-web). ترحيل 0009_web_trust ─────
+
+/// صلاحية موظف في لوحة الإدارة: verify | finance | support | review (مدير النظام = User.role ADMIN)
+model WebStaff {
+  userId    String   @id
+  role      String
+  grantedBy String
+  createdAt DateTime @default(now())
+}
+
+/// أمان الحساب: المصادقة الثنائية، رموز الاسترداد (مجزّأة)، الأجهزة المعروفة
+model WebSec {
+  userId      String    @id
+  totpEnc     String?
+  totpOn      Boolean   @default(false)
+  totpAt      DateTime?
+  recovery    Json      @default("[]")
+  devices     Json      @default("[]")
+  pwChangedAt DateTime?
+  updatedAt   DateTime  @default(now())
+}
+
+model WebSecEvent {
+  id         String    @id @default(cuid())
+  userId     String?
+  kind       String
+  level      Int       @default(1)
+  ip         String?
+  ua         String?
+  data       Json      @default("{}")
+  reviewedBy String?
+  reviewedAt DateTime?
+  note       String?
+  createdAt  DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+}
+
+/// طلب توثيق. رقم الهوية والسجل مشفّران، وبصمتهما (HMAC) لكشف التكرار بين الحسابات
+model WebKyc {
+  id         String    @id @default(cuid())
+  userId     String
+  slug       String
+  kind       String
+  docType    String
+  level      String
+  status     String    @default("new")
+  fullName   String
+  nameEn     String?
+  idEnc      String?
+  idLast4    String?
+  idHmac     String?
+  dob        String?
+  expiry     String?
+  crEnc      String?
+  crLast4    String?
+  crHmac     String?
+  crName     String?
+  crExpiry   String?
+  repRole    String?
+  phoneMask  String?
+  phoneTrial Boolean   @default(true)
+  checks     Json      @default("{}")
+  provider   Json      @default("{}")
+  risk       Int       @default(0)
+  reason     String?
+  reviewerId String?
+  decidedAt  DateTime?
+  purgeAfter DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now())
+
+  @@index([status, createdAt])
+  @@index([userId])
+  @@index([idHmac])
+  @@index([crHmac])
+}
+
+/// صورة مستند مشفّرة داخل القاعدة. لا رابط عام لها، وتُحذف بياناتها بعد مدة الاحتفاظ
+model WebKycDoc {
+  id        String    @id @default(cuid())
+  kycId     String
+  part      String
+  mime      String
+  size      Int
+  sha       String
+  ahash     String?
+  w         Int       @default(0)
+  h         Int       @default(0)
+  sharp     Float?
+  data      Bytes?
+  purgedAt  DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([kycId])
+  @@index([sha])
+}
+
+model WebTrust {
+  userId    String
+  slug      String
+  idOk      Boolean   @default(false)
+  bizOk     Boolean   @default(false)
+  state     String    @default("active")
+  since     DateTime?
+  note      String?
+  updatedAt DateTime  @default(now())
+
+  @@id([userId, slug])
+  @@index([slug])
+}
+
+model WebBank {
+  userId    String    @id
+  ibanEnc   String
+  last4     String
+  bank      String
+  holder    String
+  nameMatch Boolean   @default(false)
+  ownership String    @default("unverified")
+  holdUntil DateTime?
+  changes   Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @default(now())
+}
+
+model WebWithdrawal {
+  id        String    @id @default(cuid())
+  userId    String
+  slug      String
+  amount    Int
+  last4     String
+  status    String    @default("review")
+  idem      String
+  flags     Json      @default("[]")
+  reason    String?
+  reference String?
+  decidedBy String?
+  decidedAt DateTime?
+  paidAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@unique([userId, idem])
+  @@index([status, createdAt])
+}
+
+/// سجل تدقيق لا يُعدَّل ولا يُحذف (مشغّل في القاعدة يرفض ذلك)، وكل سطر يحمل بصمة السطر قبله
+model WebTrustLog {
+  seq       BigInt   @id @default(autoincrement())
+  actorId   String?
+  actor     String
+  role      String?
+  action    String
+  target    String?
+  result    String   @default("ok")
+  money     Boolean  @default(false)
+  ip        String?
+  data      Json     @default("{}")
+  prev      String
+  hash      String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([action])
+}

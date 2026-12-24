@@ -4,6 +4,8 @@ import { emailReady } from '@/lib/env';
 import { audit, clientIp, rateLimit } from '@/lib/auth';
 import { hashPassword, randomToken, sha256, verifyPassword } from '@/lib/crypto';
 import { sendEmail } from '@/lib/notify';
+import { PW_MIN, checkSecond, issueSession, levelOf, mfaToken, needs2fa, noteDevice, publicTrust, readMfa, webOp } from '@/lib/web/ops';
+import { permsOf, ROLE_AR, secEvent, staffRole, tlog } from '@/lib/web/trust';
 
 /** واجهة حسابات لموقع زَبون الجديد (zaboon-web): إنشاء حساب، دخول، رابط استعادة، تعيين كلمة مرور. */
 export const dynamic = 'force-dynamic';
@@ -20,7 +22,7 @@ function cors(req: Request) {
 const reply = (req: Request, body: object, status = 200) => Response.json(body, { status, headers: cors(req) });
 const DUMMY = hashPassword('not-a-real-password');
 const mailOf = (v: unknown) => { const s = String(v ?? '').trim().toLowerCase(); return /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(s) && s.length <= 254 ? s : ''; };
-const pwOf = (v: unknown) => { const p = String(v ?? ''); return p.length >= 6 && p.length <= 200 ? p : ''; };
+const pwOf = (v: unknown) => { const p = String(v ?? ''); return p.length >= PW_MIN && p.length <= 200 ? p : ''; };
 
 const TTL = 30 * 864e5;
 /** جلسة لموقع زَبون الجديد: الرمز يُحفظ مجزّأً فقط، ويُرسل للمتصفح مرة واحدة */
@@ -65,25 +67,43 @@ export async function POST(req: Request, ctx: { params: Promise<{ op: string }> 
   if (op === 'signup') {
     const email = mailOf(d.email), pw = pwOf(d.password);
     if (!email) return reply(req, { error: 'اكتب بريدًا صحيحًا.' }, 400);
-    if (!pw) return reply(req, { error: 'كلمة المرور 6 خانات على الأقل.' }, 400);
+    if (!pw) return reply(req, { error: `كلمة المرور ${PW_MIN} خانات على الأقل.` }, 400);
     if ((await cfgOf()).closed) return reply(req, { error: 'التسجيل الجديد متوقف مؤقتًا. حاول لاحقًا.' }, 403);
     if (!(await rateLimit(`web-reg:${ip}`, 10, 3600))) return many();
     if (await db.user.findUnique({ where: { email } })) return reply(req, { error: 'هذا البريد مسجّل. سجّل الدخول بدلًا من ذلك.' }, 409);
     const name = email.split('@')[0].slice(0, 60) || 'صاحب المتجر';
     const nu = await db.user.create({ data: { name, email, passwordHash: await hashPassword(pw), referralCode: randomToken(6).replace(/[-_]/g, 'x').toUpperCase() } });
+    await noteDevice(req, nu, d.dev);
+    await tlog({ id: nu.id, email }, 'account.signup', email);
     return reply(req, { ok: true, email, name, role: nu.role, tk: await issue(req, nu.id) });
   }
 
   if (op === 'login') {
     const email = mailOf(d.email);
     if (!email) return reply(req, { error: 'اكتب بريدًا صحيحًا.' }, 400);
-    if (!(await rateLimit(`login:${email}`, 8, 900)) || !(await rateLimit(`login-ip:${ip}`, 40, 900))) return many();
+    if (!(await rateLimit(`login:${email}`, 8, 900)) || !(await rateLimit(`login-ip:${ip}`, 40, 900))) {
+      const t = await db.user.findUnique({ where: { email }, select: { id: true } });
+      if (t && (await rateLimit(`web-burst-ev:${t.id}`, 1, 900))) await secEvent(t.id, 'login_burst', 2, {}, req);
+      return many();
+    }
     const u = await db.user.findUnique({ where: { email } });
     const ok = await verifyPassword(String(d.password ?? ''), u?.passwordHash ?? (await DUMMY));
-    if (!u || !ok) return reply(req, { error: 'البريد أو كلمة المرور غير صحيحة.' }, 401);
+    if (!u || !ok) { if (u) await secEvent(u.id, 'login_fail', 1, {}, req); return reply(req, { error: 'البريد أو كلمة المرور غير صحيحة.' }, 401); }
     if (u.status !== 'ACTIVE') return reply(req, { error: 'هذا الحساب موقوف. تواصل مع الدعم.' }, 403);
     await db.rateLimit.deleteMany({ where: { key: `login:${email}` } });
+    if (await needs2fa(u.id)) return reply(req, { ok: true, need2fa: true, mfa: mfaToken(u.id, String(d.dev ?? '').slice(0, 80)) });
+    await noteDevice(req, u, d.dev);
     return reply(req, { ok: true, email, name: u.name, role: u.role, tk: await issue(req, u.id) });
+  }
+
+  if (op === 'login2') {
+    const m = readMfa(String(d.mfa ?? ''));
+    if (!m) return reply(req, { error: 'انتهت مهلة الدخول. سجّل الدخول من جديد.' }, 401);
+    const u = await db.user.findUnique({ where: { id: m.u } });
+    if (!u || u.status !== 'ACTIVE') return reply(req, { error: 'هذا الحساب موقوف. تواصل مع الدعم.' }, 403);
+    if (!(await checkSecond(u, d.code))) { await secEvent(u.id, 'login_2fa_fail', 2, {}, req); return reply(req, { error: 'رمز التحقق غير صحيح.' }, 401); }
+    await noteDevice(req, u, m.d || d.dev);
+    return reply(req, { ok: true, email: u.email, name: u.name, role: u.role, tk: await issueSession(req, u.id) });
   }
 
   if (op === 'forgot') {
@@ -104,7 +124,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ op: string }> 
 
   if (op === 'reset') {
     const pw = pwOf(d.password), token = String(d.token ?? '');
-    if (!pw) return reply(req, { error: 'كلمة المرور 6 خانات على الأقل.' }, 400);
+    if (!pw) return reply(req, { error: `كلمة المرور ${PW_MIN} خانات على الأقل.` }, 400);
     if (!/^[\w-]{20,100}$/.test(token)) return reply(req, { error: 'الرابط غير صحيح. اطلب رابطًا جديدًا.' }, 400);
     if (!(await rateLimit(`web-reset:${ip}`, 20, 3600))) return many();
     const tok = await db.authToken.findUnique({ where: { tokenHash: sha256(token) } });
@@ -114,6 +134,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ op: string }> 
     const u = await db.user.update({ where: { id: tok.userId }, data: { passwordHash: await hashPassword(pw) }, select: { email: true } });
     await db.rateLimit.deleteMany({ where: { key: `login:${u.email}` } });
     await db.session.deleteMany({ where: { userId: tok.userId } });
+    await secEvent(tok.userId, 'pw_reset', 2, {}, req);
+    await tlog({ id: tok.userId, email: u.email }, 'account.password_reset', u.email);
+    after(() => sendEmail(u.email, 'تغيّرت كلمة المرور', 'تم تعيين كلمة مرور جديدة لحسابك في زَبون عبر رابط الاستعادة، وخرجنا من كل الأجهزة. إن لم تكن أنت، تواصل مع الدعم فورًا.'));
     return reply(req, { ok: true, email: u.email });
   }
 
@@ -123,7 +146,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ op: string }> 
     if (!/^[a-z0-9-]{1,60}$/.test(slug)) return reply(req, { error: 'طلب غير صالح.' }, 400);
     if (!(await rateLimit(`web-pub:${ip}`, 300, 3600))) return many();
     const st = await storeState(slug);
-    return reply(req, { ok: true, ...st, sell: st.verified && !st.blocked });
+    const trust = await publicTrust(slug).catch(() => null);
+    const off = trust?.level === 'suspended' || trust?.level === 'revoked';
+    return reply(req, { ok: true, ...st, verified: st.verified && !off, trust, sell: st.verified && !st.blocked && !off });
   }
 
   if (op === 'me' || op === 'sync') {
@@ -136,7 +161,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ op: string }> 
       if (j.length > 600_000) return reply(req, { error: 'بيانات كبيرة.' }, 413);
       await putJ(`web:u:${u.id}`, { email: u.email, name: u.name, at: Date.now(), stores });
     }
-    return reply(req, { ok: true, email: u.email, name: u.name, role: u.role, cfg: await cfgOf(), dec: await getJ(`web:dec:${u.id}`, {}) });
+    const sr = await staffRole(u);
+    return reply(req, { ok: true, email: u.email, name: u.name, role: u.role, staff: sr, staffLabel: sr ? ROLE_AR[sr] : null, perms: permsOf(sr), cfg: await cfgOf(), dec: await getJ(`web:dec:${u.id}`, {}) });
   }
 
   if (op === 'admin' || op === 'act') {
@@ -184,7 +210,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ op: string }> 
       const dec = await getJ<Record<string, Record<string, unknown>>>(`web:dec:${uid}`, {});
       const cur = dec[slug] ?? {};
       if (a === 'store') { cur.blocked = !!d.blocked; cur.note = str(d.note, 300); }
-      else { cur.ver = d.st === 'ok' ? 'ok' : 'none'; cur.reason = cur.ver === 'ok' ? '' : str(d.reason, 300); cur.vat = Date.now(); }
+      else {
+        // الاعتماد صار من «مركز التحقق والتوثيق» فقط: لازم طلب توثيق بمستندات مقبول من مراجع مخوّل
+        if (d.st === 'ok' && !['id', 'biz', 'id_biz'].includes((await levelOf(uid, slug)).level)) return reply(req, { error: 'الاعتماد يتم من «مركز التحقق والتوثيق» بعد مراجعة المستندات.' }, 409);
+        cur.ver = d.st === 'ok' ? 'ok' : 'none'; cur.reason = cur.ver === 'ok' ? '' : str(d.reason, 300); cur.vat = Date.now();
+      }
       dec[slug] = cur;
       await putJ(`web:dec:${uid}`, dec);
       await audit(actor, a === 'store' ? (cur.blocked ? 'web.store.block' : 'web.store.unblock') : (cur.ver === 'ok' ? 'web.ver.approve' : 'web.ver.reject'), `${owner.email} / ${slug}`, { note: cur.note ?? cur.reason ?? '' });
@@ -200,5 +230,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ op: string }> 
     return reply(req, { error: 'غير موجود' }, 404);
   }
 
+  const out = await webOp(op, d, req);
+  if (out) return reply(req, out.body, out.status ?? 200);
   return reply(req, { error: 'غير موجود' }, 404);
 }
