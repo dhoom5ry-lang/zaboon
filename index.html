@@ -184,5 +184,44 @@ dialog{border:0;border-radius:28px;padding:24px;width:min(520px,100% - 24px);max
 @keyframes idin{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.idmsg{animation:none}}
 @media(prefers-reduced-motion:reduce){.idbar i{transition:none}}
+</style><style id="vglass">
+/* ===== زجاج visionOS: اللوحات والنوافذ والأزرار. الخلفية #bg لم تُلمس ===== */
+:root{--zp:var(--pan);--zi:var(--ink);--zs:var(--soft);--zm:var(--mut);--zl:var(--ln)}
+/* اللوحات الخارجية: الوحيدة اللي فيها backdrop-filter */
+:root:not(.solid) :is(.pan,.gl,.np,.cht,.pm,.tl button,.tl .c,.vk),:root:not(.solid) #shop[hidden]~#dlg{
+--pan:transparent;--ink:#fff;--mut:rgba(255,255,255,.80);--soft:rgba(255,255,255,.12);--ln:rgba(255,255,255,.18);--glass:transparent;--sheen:transparent;
+background:linear-gradient(135deg,rgba(255,255,255,.18),rgba(255,255,255,.07));
+-webkit-backdrop-filter:blur(30px) saturate(140%);backdrop-filter:blur(30px) saturate(140%);
+border:1px solid rgba(255,255,255,.25);
+box-shadow:inset 0 1px 0 rgba(255,255,255,.40),0 24px 60px rgba(0,0,0,.25);
+color:#fff}
+:root:not(.solid) .abn.abn{border-inline-start:5px solid rgba(255,255,255,.6)}:root:not(.solid) .abn.abn.rd{border-inline-start-color:#E5484D}:root:not(.solid) .abn.abn.w1{border-inline-start-color:#F0A400}
+/* الشريط العلوي: زجاجه في طبقة ::before حتى تقدر قائمة الحساب المنبثقة منه تموّه الصفحة نفسها */
+:root:not(.solid) .bar.gl{-webkit-backdrop-filter:none;backdrop-filter:none;background:none}
+:root:not(.solid) .bar.gl::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;background:linear-gradient(135deg,rgba(255,255,255,.18),rgba(255,255,255,.07));-webkit-backdrop-filter:blur(30px) saturate(140%);backdrop-filter:blur(30px) saturate(140%)}
+/* لوحة داخل لوحة: شفافة بدون blur */
+:root:not(.solid) :is(.pan,.gl,.np,.cht,.pm,#shop[hidden]~#dlg) :is(.pan,.gl,.vk,.tl button,.tl .c){-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(255,255,255,.08);box-shadow:none;border:1px solid rgba(255,255,255,.18)}
+/* معاينة المتجر داخل اللوحة تبقى بألوانها */
+:root:not(.solid) .sv{--pan:var(--zp);--ink:var(--zi);--soft:var(--zs);--mut:var(--zm);--ln:var(--zl)}
+/* الأزرار: زجاج بدون أزرق ولا حدود سميكة ولا توهج */
+:root:not(.solid) :is(#land,#auth,#app,#shop[hidden]~#dlg,.np,.cht) :is(.bt:not(.rd,.sb1),.seg button,.dl):not(.sv *){
+background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);color:#fff;box-shadow:none}
+:root:not(.solid) :is(#land,#auth,#app,#shop[hidden]~#dlg,.np,.cht) :is(.bt.bl,.bt.wh,.seg [aria-pressed=true]):not(.sv *){background:rgba(255,255,255,.32);color:#fff}
+:root:not(.solid) :is(#land,#auth,#app,#shop[hidden]~#dlg,.np,.cht) :is(.bt:not(.rd,.sb1),.seg button):active{background:rgba(255,255,255,.22);box-shadow:inset 0 2px 5px rgba(0,0,0,.18)}
+:root:not(.solid) :is(#land,#auth,#app,#shop[hidden]~#dlg,.np,.cht) :is(.bt:not(.rd,.sb1),.seg button):disabled:active{background:rgba(255,255,255,.12);box-shadow:none}
+/* العناصر المحددة الأخرى بنفس خامة الزر المحدد */
+:root:not(.solid) .nv[aria-current=page],:root:not(.solid) .tb [aria-selected=true],:root:not(.solid) #tab .pl,:root:not(.solid) .tiers .on{background:rgba(255,255,255,.32);color:#fff}
+:root:not(.solid) .nv[aria-current=page] .il,:root:not(.solid) .nv[aria-current=page]:hover .il,:root:not(.solid) .nv[aria-current=page]:active .il{color:#fff}
+:root:not(.solid) .bar .av,:root:not(.solid) .pm .av2{background:rgba(255,255,255,.32);border:1px solid rgba(255,255,255,.18);color:#fff}
+:root:not(.solid) .kpi .kl{background:rgba(255,255,255,.18)}
+:root:not(.solid) :is(.vk[aria-checked=true],.opt[aria-pressed=true],.sog [aria-pressed=true],.plc.on,.idch button[aria-checked=true]){border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.18)}
+:root:not(.solid) .vk[aria-checked=true] .rdo{border-color:#fff}:root:not(.solid) .vsp i.on{background:#fff;border-color:#fff}
+:root:not(.solid) :is(.pan,.gl,.np,.cht,.pm,#shop[hidden]~#dlg) :is(.vki,.npi,.chc>svg,.opt2>svg,.vft,.mst li::before){color:#fff}
+/* حقل البحث والحقول داخل اللوحات */
+:root:not(.solid) :is(.pan,.gl,.np,.cht,.pm,#shop[hidden]~#dlg) :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),textarea,select){background:rgba(0,0,0,.15);border:1px solid rgba(255,255,255,.18);color:#fff;box-shadow:inset 0 1px 4px rgba(0,0,0,.18)}
+:root:not(.solid) :is(.pan,.gl,.np,.cht,.pm,#shop[hidden]~#dlg) :is(input,textarea)::placeholder{color:rgba(255,255,255,.65)}
+:root:not(.solid) :is(.pan,.gl,.np,.cht,.pm,#shop[hidden]~#dlg) select option{color:#172B59;background:#fff}
+:root:not(.solid) :is(.pan,#shop[hidden]~#dlg) :focus-visible{outline-color:#fff}
+:root:not(.solid) .so{color:rgba(255,255,255,.80)}
 </style><script src="qrcode.js?v=20261225a"></script><script src="app.js?v=20261225q2"></script><script src="panel.js?v=20261225q4"></script><script src="more.js?v=20261225q4"></script><script src="idv.js?v=20261225d"></script><script src="admin.js?v=20261225d"></script><script src="shop.js?v=20261225q4"></script>
 </body></html>
