@@ -11,10 +11,20 @@ Object.assign(LU, {
   'id-card': '<path d="M16 10h2"/><path d="M16 14h2"/><path d="M6.17 15a3 3 0 0 1 5.66 0"/><circle cx="9" cy="11" r="2"/><rect x="2" y="5" width="20" height="14" rx="2"/>',
   'image': '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
   'hash': '<line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/>',
+  'message-square': '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   'trash-2': '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>'
 });
 
 const SADOCS = { 'الهوية الوطنية': '1', 'الإقامة': '2' };   // first digit of the number
+
+// business documents: number typed in by the seller, then the phone step; Zaboon's admins review the request
+const BIZ = {
+  'السجل التجاري': { nm: 'الاسم التجاري', no: 'رقم السجل التجاري', ph: '10 أرقام', ok: n => /^\d{10}$/.test(n), bad: 'رقم السجل التجاري يتكون من 10 أرقام.' },
+  'شهادة العمل الحر': { nm: 'اسم صاحب الشهادة', no: 'رقم شهادة العمل الحر', ph: 'FL-', ok: n => /^[A-Z0-9-]{6,20}$/.test(n), bad: 'اكتب رقم الشهادة كما هو فيها.' },
+  'ترخيص النشاط': { nm: 'اسم النشاط', no: 'رقم الترخيص', ph: '', ok: n => /^[A-Z0-9-]{4,20}$/.test(n), bad: 'اكتب رقم الترخيص كما هو فيه.' }
+};
+DOCS.biz = DOCS.biz.map(d => d == 'وثيقة العمل الحر' ? 'شهادة العمل الحر' : d);
+['السجل التجاري', 'شهادة العمل الحر'].forEach(d => { if (!DOCS.ind.includes(d)) DOCS.ind.push(d); });
 const ar = s => String(s || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 const abs = p => new URL(p, location.href).href;
 
@@ -274,27 +284,47 @@ const rcBox = () => {
 };
 const sa = s => { const d = ar(s).replace(/\D/g, '').replace(/^(00966|966)/, '').replace(/^0/, ''); return /^5\d{8}$/.test(d) ? d : ''; };
 const smsSteps = done => `<ol class="idst">
-      <li class="ok">${IL('check', 16)}<span><b>تصوير الهوية وتأكيد البيانات</b><small class="mu">تم</small></span></li>
-      <li class="${done ? 'ok' : ''}">${IL(done ? 'check' : 'smartphone', 16)}<span><b>تأكيد رقم الجوال برمز SMS</b><small class="mu">${done ? 'تم' : 'نرسل رمز من 6 أرقام لجوالك'}</small></span></li>
+      <li class="ok">${IL('check', 16)}<span><b>${esc((S.ver.id && S.ver.id.doc) || 'الهوية')}: البيانات مؤكدة</b><small class="mu">تم</small></span></li>
+      <li class="${done ? 'ok' : ''}">${IL(done ? 'check' : 'smartphone', 16)}<span><b>تأكيد رقم الجوال برمز تحقق</b><small class="mu">${done ? 'تم' : 'يوصلك رمز من 6 أرقام برسالة SMS أو واتساب'}</small></span></li>
     </ol>`;
 
-IDV.sms = () => {
-  const ready = smsReady();
-  open(`<h2>الخطوة الأخيرة: تأكيد رقم الجوال</h2><p class="mu">حفظنا تأكيدك لبيانات الهوية. اكتب رقم جوالك ونرسل لك رمز تحقق.</p>${smsSteps(false)}
+// WhatsApp needs Zaboon's own server (WhatsApp Business Platform keeps its token secret),
+// so it switches on once WA_API points at that server's send/check endpoints.
+const WA_API = null; // e.g. 'https://zaboon-api.example/wa-otp'
+const waReady = () => !!WA_API;
+const chReady = ch => ch == 'wa' ? waReady() : smsReady();
+
+IDV.sms = keep => {
+  const v = S.ver, ch = v.ch == 'wa' ? 'wa' : 'sms', ready = chReady(ch);
+  open(`<h2>الخطوة الأخيرة: تأكيد رقم الجوال</h2><p class="mu">حفظنا تأكيدك للبيانات. اكتب رقم جوالك، واختر وين يوصلك رمز التحقق.</p>${smsSteps(false)}
     <form id="idv-sf" novalidate>
-      <label for="idv-ph">رقم الجوال</label><input id="idv-ph" dir="ltr" inputmode="tel" autocomplete="tel" placeholder="05xxxxxxxx" maxlength="14">
+      <label for="idv-ph">رقم الجوال</label><input id="idv-ph" dir="ltr" inputmode="tel" autocomplete="tel" placeholder="05xxxxxxxx" maxlength="14" value="${esc(keep || '')}">
+      <p class="mu" style="font-weight:600;font-size:14px;margin:16px 0 6px">وين يوصلك الرمز؟</p>
+      <div class="idch" role="radiogroup" aria-label="طريقة استلام الرمز">
+        <button type="button" role="radio" data-ch="sms" aria-checked="${ch == 'sms'}">${IL('message-square', 28)}<b>رسالة SMS</b></button>
+        <button type="button" role="radio" data-ch="wa" aria-checked="${ch == 'wa'}"><img src="a/wa-logo.webp" alt="" width="34" height="34"><b>واتساب</b></button>
+      </div>
       <p class="ckl" id="idv-se" role="alert" style="color:light-dark(#c22b3b,#ff98a2);display:none"></p>
-      ${ready ? '' : `<div class="sr" style="margin-top:14px;background:var(--soft)">${IL('clock', 20)}<span>إرسال رسائل التحقق يتفعّل بعد ربط زبون بمزوّد الرسائل. أول ما يتفعّل، تكمل الخطوة من صفحة التحقق.</span></div>`}
+      ${ready ? '' : `<div class="sr" style="margin-top:14px;background:var(--soft)">${IL('clock', 20)}<span>${ch == 'wa' ? 'إرسال الرمز على واتساب يتفعّل بعد ربط زبون بواتساب للأعمال.' : 'إرسال رسائل SMS يتفعّل بعد ربط زبون بمزوّد الرسائل.'} أول ما يتفعّل، تكمل الخطوة من صفحة التحقق.</span></div>`}
       <div class="row"><button class="bt bl" type="submit" id="idv-sb" ${ready ? '' : 'disabled'}>${IL('send', 18)}${ready ? 'أرسل الرمز' : 'أرسل الرمز · قريبًا'}</button><button class="bt dl" type="button" data-x>لاحقًا</button></div>
     </form>`, 'sms');
   $('#idv-ph').oninput = e => { e.target.value = ar(e.target.value).replace(/[^\d+ ]/g, ''); };
+  $$('[data-ch]').forEach(b => b.onclick = () => { v.ch = b.dataset.ch; save(); IDV.sms($('#idv-ph').value); });
   $('#idv-sf').onsubmit = async e => {
     e.preventDefault();
     const err = m => { const x = $('#idv-se'); x.textContent = m; x.style.display = 'flex'; };
     const n = sa($('#idv-ph').value);
     if (!n) return err('اكتب رقم جوال سعودي يبدأ بـ 05 ومن 10 أرقام.');
-    if (!smsReady()) return;
+    if (!chReady(ch)) return;
     const b = $('#idv-sb'); b.disabled = true; b.textContent = 'نرسل الرمز…';
+    if (ch == 'wa') {
+      try {
+        const r = await fetch(WA_API + '/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: '+966' + n }) });
+        if (!r.ok) throw new Error('send');
+        smsCode(n, 'wa');
+      } catch (x) { b.disabled = false; b.innerHTML = IL('send', 18) + 'أرسل الرمز'; err('ما قدرنا نرسل الرمز على واتساب الحين. جرّب مرة ثانية.'); }
+      return;
+    }
     try {
       const auth = await fbLoad();
       if (fbCap) { try { fbCap.clear(); } catch (x) {} }
@@ -308,8 +338,8 @@ IDV.sms = () => {
   };
 };
 
-const smsCode = n => {
-  open(`<h2>اكتب رمز التحقق</h2><p class="mu">أرسلنا رمز من 6 أرقام إلى <span dir="ltr">05••••${n.slice(-4)}</span>.</p>
+const smsCode = (n, ch) => {
+  open(`<h2>اكتب رمز التحقق</h2><p class="mu">أرسلنا رمز من 6 أرقام ${ch == 'wa' ? 'على واتساب ' : ''}إلى <span dir="ltr">05••••${n.slice(-4)}</span>.</p>
     <form id="idv-cf" novalidate>
       <label for="idv-cd">الرمز</label><input id="idv-cd" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" style="letter-spacing:.4em;text-align:center">
       <p class="ckl" id="idv-ce" role="alert" style="color:light-dark(#c22b3b,#ff98a2);display:none"></p>
@@ -318,18 +348,25 @@ const smsCode = n => {
   let t = 60; clearInterval(fbTimer);
   fbTimer = setInterval(() => { const el = $('#idv-tm'), rb = $('#idv-rs'); if (!el) return clearInterval(fbTimer); if (--t <= 0) { clearInterval(fbTimer); rb.disabled = false; el.textContent = ''; } else el.textContent = t; }, 1000);
   $('#idv-cd').oninput = e => { e.target.value = ar(e.target.value).replace(/\D/g, '').slice(0, 6); };
-  $('#idv-ch').onclick = IDV.sms;
-  $('#idv-rs').onclick = () => { IDV.sms(); $('#idv-ph').value = '0' + n; };
+  $('#idv-ch').onclick = () => IDV.sms();
+  $('#idv-rs').onclick = () => IDV.sms('0' + n);
   $('#idv-cf').onsubmit = async e => {
     e.preventDefault();
     const code = $('#idv-cd').value, err = m => { const x = $('#idv-ce'); x.textContent = m; x.style.display = 'flex'; };
     if (code.length != 6) return err('الرمز من 6 أرقام.');
     try {
-      await fbConf.confirm(code);
-      try { await fbAuth.signOut(); } catch (x) {}
-      clearInterval(fbTimer); fbConf = null;
+      if (ch == 'wa') {
+        const r = await fetch(WA_API + '/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: '+966' + n, code }) });
+        const j = r.ok ? await r.json().catch(() => ({})) : {};
+        if (!j.ok) { const x = new Error('bad'); x.code = j.expired ? 'expired' : 'invalid'; throw x; }
+      } else {
+        await fbConf.confirm(code);
+        try { await fbAuth.signOut(); } catch (x) {}
+        fbConf = null;
+      }
+      clearInterval(fbTimer);
       const v = S.ver;
-      v.phone = '05••••' + n.slice(-4);
+      v.phone = '05••••' + n.slice(-4); v.ch = ch == 'wa' ? 'wa' : 'sms';
       v.st = 'ok'; v.okAt = now();
       save();
       open(`<h2>وصل طلب توثيقك</h2><p class="mu">تأكدنا من هويتك ورقم جوالك، وتراجع إدارة زَبون طلبك الحين. يفتح متجرك للبيع أول ما توافق.</p>${smsSteps(true)}<div class="row"><button class="bt bl" data-x>تمام</button></div>`);
@@ -340,8 +377,37 @@ const smsCode = n => {
   };
 };
 
+/* ---- business documents: type the number, confirm, then the phone step ---- */
+IDV.doc = () => {
+  const v = S.ver, d = BIZ[v.doc];
+  open(`<h2>بيانات ${esc(v.doc)}</h2><p class="mu">اكتب البيانات كما هي في الوثيقة. تراجعها إدارة زَبون قبل الموافقة على توثيق متجرك.</p>
+    <form id="idv-df" novalidate>
+      <label for="idv-dn">${d.nm}</label><input id="idv-dn" autocomplete="organization" value="">
+      <label for="idv-dno">${d.no}</label><input id="idv-dno" dir="ltr" autocomplete="off" placeholder="${d.ph}" maxlength="20">
+      <label for="idv-dex">تاريخ الانتهاء</label><input id="idv-dex" dir="ltr" autocomplete="off" placeholder="yyyy/mm/dd">
+      <p class="ckl" id="idv-de" role="alert" style="color:light-dark(#c22b3b,#ff98a2);display:none"></p>
+      <div class="row"><button class="bt bl" type="submit">${IL('check', 18)}البيانات صحيحة</button><button class="bt dl" type="button" data-x>إلغاء</button></div>
+    </form>
+    <p class="mu" style="font-size:13px;margin-top:14px">${IL('lock', 14)} نحتفظ بالاسم وآخر 4 خانات من الرقم فقط.</p>`, 'idv');
+  $('#idv-dno').oninput = e => { e.target.value = ar(e.target.value).toUpperCase().replace(/[^A-Z0-9-]/g, ''); };
+  $('#idv-df').onsubmit = e => {
+    e.preventDefault();
+    const nm = $('#idv-dn').value.trim().replace(/\s+/g, ' '), no = $('#idv-dno').value.trim(), ex = ar($('#idv-dex').value.trim());
+    const err = m => { const x = $('#idv-de'); x.textContent = m; x.style.display = 'flex'; };
+    if (nm.length < 2) return err('اكتب ' + d.nm + '.');
+    if (!d.ok(no)) return err(d.bad);
+    if (ex && expired(ex)) return err('الوثيقة منتهية. التوثيق يحتاج وثيقة سارية.');
+    v.id = { nm, mask: '••••' + no.slice(-4), doc: v.doc, at: now() };
+    v.st = 'id';
+    save();
+    IDV.sms();
+    app('verify');
+  };
+};
+
 /* ---- the verification page ---- */
 const isSA = v => v.kind == 'ind' && v.c == 'SA' && SADOCS[v.doc];
+const isBiz = v => v.c == 'SA' && BIZ[v.doc];
 const _V = V.verify, _W = W.verify;
 V.verify = () => {
   const v = S.ver;
@@ -351,22 +417,26 @@ V.verify = () => {
   const card = `<div class="pan idsum"><div class="hdr"><h2>حالة التوثيق</h2><span class="chip">باقي خطوة</span></div>
     <ol class="idst">
       <li class="ok">${IL('check', 16)}<span><b>${esc(v.id.doc || 'الهوية')}: البيانات مؤكدة</b><small class="mu">${esc(v.id.nm)} · <span dir="ltr">${esc(v.id.mask)}</span></small></span></li>
-      <li>${IL('smartphone', 16)}<span><b>تأكيد رقم الجوال برمز SMS</b><small class="mu">${smsReady() ? 'باقي هذي الخطوة' : 'يتفعّل بعد ربط مزوّد الرسائل'}</small></span></li>
+      <li>${IL('smartphone', 16)}<span><b>تأكيد رقم الجوال برمز تحقق</b><small class="mu">${smsReady() || waReady() ? 'باقي هذي الخطوة' : 'برسالة SMS أو واتساب، يتفعّل بعد ربط مزوّد الرسائل'}</small></span></li>
     </ol>
-    <div class="row"><button class="bt dl" id="idv-again">${IL('camera', 18)}إعادة تصوير الهوية</button><button class="bt dl" id="idv-del">${IL('trash-2', 18)}حذف بيانات الهوية</button></div></div>`;
+    <div class="row"><button class="bt dl" id="idv-again">${BIZ[v.id.doc] ? IL('pencil', 18) + 'تعديل بيانات الوثيقة' : IL('camera', 18) + 'إعادة تصوير الهوية'}</button><button class="bt rd" id="idv-del">${IL('trash-2', 18)}حذف البيانات</button></div></div>`;
   return h.replace('<div class="cols">', card + '<div class="cols">');
 };
 W.verify = () => {
   _W();
   const v = S.ver, go = $('#v-go');
-  if (go && v.st != 'ok' && isSA(v)) {
-    go.textContent = v.st == 'id' ? 'متابعة: تأكيد رقم الجوال' : 'ابدأ تصوير ' + v.doc;
-    go.onclick = () => (v.st == 'id' && v.id ? IDV.sms() : IDV.start());
+  if (go && v.st != 'ok' && (isSA(v) || isBiz(v))) {
+    go.textContent = v.st == 'id' && v.id ? 'متابعة: تأكيد رقم الجوال' : isBiz(v) ? 'إدخال بيانات ' + v.doc : 'ابدأ تصوير ' + v.doc;
+    go.onclick = () => (v.st == 'id' && v.id ? IDV.sms() : isBiz(v) ? IDV.doc() : IDV.start());
   }
   const ag = $('#idv-again'), dl = $('#idv-del');
-  if (ag) ag.onclick = () => { if (!isSA(v)) { v.kind = 'ind'; v.c = 'SA'; v.doc = v.id && v.id.doc || 'الهوية الوطنية'; } IDV.start(); };
-  if (dl) dl.onclick = () => ask('حذف بيانات الهوية؟', 'نحذف الاسم وآخر 4 أرقام المحفوظة، وترجع حالة التوثيق غير موثّق.', 'حذف', () => {
-    delete v.id; v.st = 'none'; save(); app('verify'); toast('حذفنا بيانات الهوية');
+  if (ag) ag.onclick = () => {
+    const d = v.id && v.id.doc || 'الهوية الوطنية';
+    if (v.doc != d || v.c != 'SA') { v.c = 'SA'; v.doc = d; if (!DOCS[v.kind].includes(d)) v.kind = BIZ[d] ? 'biz' : 'ind'; save(); }
+    BIZ[d] ? IDV.doc() : IDV.start();
+  };
+  if (dl) dl.onclick = () => ask('حذف بيانات التوثيق؟', 'نحذف الاسم وآخر 4 خانات المحفوظة، وترجع حالة التوثيق غير موثّق.', 'حذف', () => {
+    delete v.id; v.st = 'none'; save(); app('verify'); toast('حذفنا بيانات التوثيق');
   });
 };
 IDV._t = { parse, luhn, expired, form };
