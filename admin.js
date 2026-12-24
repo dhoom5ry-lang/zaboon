@@ -18,7 +18,7 @@ rv:{n:(s.reviews||[]).length,wait:(s.reviews||[]).filter(r=>!r.ok).length},vis30
 const wapply=d=>{R.wcfg=d.cfg||{};let ch=0;const dec=d.dec||{};for(const s of R.stores){const x=dec[s.store.slug],ok=x?.ver=='ok'?1:0;if((s.ver.adm||0)!=ok){s.ver.adm=ok;ch=1}if(!x)continue;if(!!x.blocked!=!!s.store.blocked||(x.note||'')!=(s.store.bnote||'')){s.store.blocked=!!x.blocked;s.store.bnote=x.note||'';ch=1}if(x.ver&&x.vat>(s.ver.dat||0)){s.ver.dat=x.vat;s.ver.st=x.ver;s.ver.reason=x.reason||'';ch=1}}if(d.role)R.role=d.role;return ch};
 const wsync=async()=>{if(ONC||!R.on||!R.tk)return;try{const d=await wapi('sync',{stores:R.stores.map(snap)});if(wapply(d)){save();if(/^(dash|verify|editor)$/.test(cur))app(cur)}}catch(x){if(x.st==401){R.tk=null;R.role='';try{localStorage.setItem(K,JSON.stringify(R))}catch{}}}};
 window.onSave=()=>{clearTimeout(WST);WST=setTimeout(wsync,3000)};
-ready.then(async()=>{if(ONC&&window.claude?.use){try{const u=await claude.use('user');OWNR=u?await u.isOwner():0}catch{}}if(/^a-/.test(location.hash.slice(1)))route()});
+ready.then(async()=>{if(ONC&&window.claude?.use){try{const u=await claude.use('user');OWNR=u?await u.isOwner():0}catch{}}if(/^a-/.test(location.hash.slice(1))&&typeof route=='function')route()});
 if(!ONC&&R.on&&R.tk)setTimeout(wsync,1500);
 
 /* تنبيهات للبائع من المنصة */
