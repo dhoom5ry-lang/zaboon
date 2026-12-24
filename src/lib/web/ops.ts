@@ -121,7 +121,7 @@ async function takeDocs(list: unknown, need: string[], allow: string[]): Promise
     const b64 = String(x.b64 ?? '').replace(/^data:[^,]+,/, '');
     const buf = Buffer.from(b64, 'base64');
     total += buf.length;
-    if (buf.length < 20_000) return { error: 'إحدى الصور صغيرة جدًا أو غير واضحة. صوّرها من قريب في إضاءة جيدة.' };
+    if (buf.length < (part === 'selfie' ? 10_000 : 20_000)) return { error: 'إحدى الصور صغيرة جدًا أو غير واضحة. صوّرها من قريب في إضاءة جيدة.' };
     if (buf.length > 6_000_000 || total > 16_000_000) return { error: 'حجم الملفات كبير. الحد 6 ميجابايت للملف.' };
     if (buf.subarray(0, 5).toString() === '%PDF-' && part !== 'front' && part !== 'selfie') { docs.push({ part, mime: 'application/pdf', buf, info: null }); continue; }
     const info = await inspectImage(buf);
@@ -445,6 +445,14 @@ export async function webOp(op: string, d: D, req: Request): Promise<Out | null>
       const again = await db.webWithdrawal.findUnique({ where: { userId_idem: { userId: u.id, idem } } });
       return again ? ok({ id: again.id, status: again.status, dup: true }) : bad('تعذّر إنشاء الطلب.', 500);
     }
+  }
+
+  if (op === 'wd.cancel') {
+    if (!s) return needLogin();
+    const r = await db.webWithdrawal.updateMany({ where: { id: str(d.id, 40), userId: s.userId, status: 'review' }, data: { status: 'cancelled', reason: 'ألغاه البائع', decidedAt: new Date() } });
+    if (!r.count) return bad('ما يمكن إلغاء الطلب الحين.', 409);
+    await tlog({ id: s.userId, email: s.user.email }, 'money.withdraw_cancel', str(d.id, 40), {}, { money: true });
+    return ok();
   }
 
   // ===== لوحة الإدارة =====
