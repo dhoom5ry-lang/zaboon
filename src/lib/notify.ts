@@ -30,12 +30,13 @@ async function deliver(m: { to: string; subject: string; text: string; html: str
 }
 
 export async function sendEmail(to: string, subject: string, body: string, link?: { href: string; label: string }) {
+  const full = link ? (/^https:\/\//.test(link.href) ? link.href : env.appUrl + link.href) : '';
   let status = 'not_configured', error: string | undefined;
   if (emailReady()) {
     try {
       await deliver({
-        to, subject, text: `${body}\n\n${link ? env.appUrl + link.href : ''}`,
-        html: `<div dir="auto" style="font-family:Tahoma,Arial,sans-serif;background:#F4F6FA;padding:32px"><div style="max-width:520px;margin:auto;background:#fff;border-radius:16px;padding:28px;color:#172B59;line-height:1.8"><b style="color:#2457E6;font-size:20px">زَبون</b><h2 style="font-size:18px">${esc(subject)}</h2><p>${esc(body).replace(/\n/g, '<br>')}</p>${link ? `<a href="${env.appUrl}${link.href}" style="display:inline-block;background:#2457E6;color:#fff;padding:10px 22px;border-radius:10px;text-decoration:none">${esc(link.label)}</a>` : ''}</div></div>`,
+        to, subject, text: `${body}\n\n${full}`,
+        html: `<div dir="auto" style="font-family:Tahoma,Arial,sans-serif;background:#F4F6FA;padding:32px"><div style="max-width:520px;margin:auto;background:#fff;border-radius:16px;padding:28px;color:#172B59;line-height:1.8"><b style="color:#2457E6;font-size:20px">زَبون</b><h2 style="font-size:18px">${esc(subject)}</h2><p>${esc(body).replace(/\n/g, '<br>')}</p>${link ? `<a href="${esc(full)}" style="display:inline-block;background:#2457E6;color:#fff;padding:10px 22px;border-radius:10px;text-decoration:none">${esc(link.label)}</a>` : ''}</div></div>`,
       });
       status = 'sent';
     } catch (e) { status = 'failed'; error = String((e as Error).message).slice(0, 300); }
