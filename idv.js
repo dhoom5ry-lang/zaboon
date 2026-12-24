@@ -298,11 +298,16 @@ const waCheck = () => {
 };
 const waReady = () => waState === true;
 const chReady = ch => ch == 'wa' ? waReady() : smsReady();
+// Until real SMS / WhatsApp sending is switched on, the code is made here and shown on screen
+// as a trial message. The admin's approval stays the real check; v.phoneTrial tells them.
+let trial = null; // {code, exp}
+const newTrial = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); trial = { code: String(a[0] % 1e6).padStart(6, '0'), exp: Date.now() + 5 * 60e3 }; return trial.code; };
 
 IDV.sms = keep => {
   const v = S.ver, ch = v.ch == 'wa' ? 'wa' : 'sms', ready = chReady(ch);
   // the WhatsApp server can take a while to wake up: check, then redraw this step
-  if (ch == 'wa' && waState === null) waCheck().then(() => { if (D.open && D.dataset.k == 'sms' && $('#idv-sf')) IDV.sms($('#idv-ph').value); });
+  const waiting = ch == 'wa' && waState === null;
+  if (waiting) waCheck().then(() => { if (D.open && D.dataset.k == 'sms' && $('#idv-sf')) IDV.sms($('#idv-ph').value); });
   open(`<h2>الخطوة الأخيرة: تأكيد رقم الجوال</h2><p class="mu">حفظنا تأكيدك للبيانات. اكتب رقم جوالك، واختر وين يوصلك رمز التحقق.</p>${smsSteps(false)}
     <form id="idv-sf" novalidate>
       <label for="idv-ph">رقم الجوال</label><input id="idv-ph" dir="ltr" inputmode="tel" autocomplete="tel" placeholder="05xxxxxxxx" maxlength="14" value="${esc(keep || '')}">
@@ -312,8 +317,8 @@ IDV.sms = keep => {
         <button type="button" role="radio" data-ch="wa" aria-checked="${ch == 'wa'}"><img src="a/wa-logo.webp" alt="" width="34" height="34"><b>واتساب</b></button>
       </div>
       <p class="ckl" id="idv-se" role="alert" style="color:light-dark(#c22b3b,#ff98a2);display:none"></p>
-      ${ready ? '' : `<div class="sr" style="margin-top:14px;background:var(--soft)">${IL('clock', 20)}<span>${ch == 'wa' && waState === null ? 'نتأكد من خدمة واتساب…' : (ch == 'wa' ? 'إرسال الرمز على واتساب يتفعّل بعد ربط زبون بواتساب للأعمال.' : 'إرسال رسائل SMS يتفعّل بعد ربط زبون بمزوّد الرسائل.') + ' أول ما يتفعّل، تكمل الخطوة من صفحة التحقق.'}</span></div>`}
-      <div class="row"><button class="bt bl" type="submit" id="idv-sb" ${ready ? '' : 'disabled'}>${IL('send', 18)}${ready ? 'أرسل الرمز' : 'أرسل الرمز · قريبًا'}</button><button class="bt dl" type="button" data-x>لاحقًا</button></div>
+      ${ready ? '' : `<p class="mu" style="font-size:13px;margin-top:12px">${waiting ? 'نتأكد من خدمة واتساب…' : 'حاليًا يطلع لك الرمز على الشاشة كرسالة تجريبية، والرسائل الحقيقية تتفعّل قريبًا.'}</p>`}
+      <div class="row"><button class="bt bl" type="submit" id="idv-sb" ${waiting ? 'disabled' : ''}>${IL('send', 18)}أرسل الرمز</button><button class="bt dl" type="button" data-x>لاحقًا</button></div>
     </form>`, 'sms');
   $('#idv-ph').oninput = e => { e.target.value = ar(e.target.value).replace(/[^\d+ ]/g, ''); };
   $$('[data-ch]').forEach(b => b.onclick = () => { v.ch = b.dataset.ch; save(); IDV.sms($('#idv-ph').value); });
@@ -322,7 +327,10 @@ IDV.sms = keep => {
     const err = m => { const x = $('#idv-se'); x.textContent = m; x.style.display = 'flex'; };
     const n = sa($('#idv-ph').value);
     if (!n) return err('اكتب رقم جوال سعودي يبدأ بـ 05 ومن 10 أرقام.');
-    if (!chReady(ch)) return;
+    if (!chReady(ch)) {
+      if (waiting && waState === null) return;
+      return smsCode(n, ch, newTrial());
+    }
     const b = $('#idv-sb'); b.disabled = true; b.textContent = 'نرسل الرمز…';
     if (ch == 'wa') {
       try {
@@ -345,8 +353,9 @@ IDV.sms = keep => {
   };
 };
 
-const smsCode = (n, ch) => {
-  open(`<h2>اكتب رمز التحقق</h2><p class="mu">أرسلنا رمز من 6 أرقام ${ch == 'wa' ? 'على واتساب ' : ''}إلى <span dir="ltr">05••••${n.slice(-4)}</span>.</p>
+const smsCode = (n, ch, tcode) => {
+  const msg = tcode ? `<div class="idmsg" role="status">${ch == 'wa' ? '<img src="a/wa-logo.webp" alt="واتساب" width="36" height="36">' : `<span class="idmi">${IL('message-square', 20)}</span>`}<span><b>زَبون</b><span>رمز التحقق: <b dir="ltr" class="idcode">${tcode}</b></span><small>رمز مؤقت للتجربة</small></span></div>` : '';
+  open(`${msg}<h2>اكتب رمز التحقق</h2><p class="mu">${tcode ? 'الرمز طالع لك فوق كرسالة تجريبية، اكتبه هنا.' : `أرسلنا رمز من 6 أرقام ${ch == 'wa' ? 'على واتساب ' : ''}إلى <span dir="ltr">05••••${n.slice(-4)}</span>.`}</p>
     <form id="idv-cf" novalidate>
       <label for="idv-cd">الرمز</label><input id="idv-cd" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" style="letter-spacing:.4em;text-align:center">
       <p class="ckl" id="idv-ce" role="alert" style="color:light-dark(#c22b3b,#ff98a2);display:none"></p>
@@ -356,13 +365,17 @@ const smsCode = (n, ch) => {
   fbTimer = setInterval(() => { const el = $('#idv-tm'), rb = $('#idv-rs'); if (!el) return clearInterval(fbTimer); if (--t <= 0) { clearInterval(fbTimer); rb.disabled = false; el.textContent = ''; } else el.textContent = t; }, 1000);
   $('#idv-cd').oninput = e => { e.target.value = ar(e.target.value).replace(/\D/g, '').slice(0, 6); };
   $('#idv-ch').onclick = () => IDV.sms();
-  $('#idv-rs').onclick = () => IDV.sms('0' + n);
+  $('#idv-rs').onclick = () => (tcode ? smsCode(n, ch, newTrial()) : IDV.sms('0' + n));
   $('#idv-cf').onsubmit = async e => {
     e.preventDefault();
     const code = $('#idv-cd').value, err = m => { const x = $('#idv-ce'); x.textContent = m; x.style.display = 'flex'; };
     if (code.length != 6) return err('الرمز من 6 أرقام.');
     try {
-      if (ch == 'wa') {
+      if (tcode) {
+        if (!trial || trial.exp < Date.now()) { const x = new Error('old'); x.code = 'expired'; throw x; }
+        if (code != trial.code) { const x = new Error('bad'); x.code = 'invalid'; throw x; }
+        trial = null;
+      } else if (ch == 'wa') {
         const r = await fetch(WA_API + '/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: '+966' + n, code }) });
         const j = r.ok ? await r.json().catch(() => ({})) : {};
         if (!j.ok) { const x = new Error('bad'); x.code = j.expired ? 'expired' : 'invalid'; throw x; }
@@ -373,7 +386,7 @@ const smsCode = (n, ch) => {
       }
       clearInterval(fbTimer);
       const v = S.ver;
-      v.phone = '05••••' + n.slice(-4); v.ch = ch == 'wa' ? 'wa' : 'sms';
+      v.phone = '05••••' + n.slice(-4); v.ch = ch == 'wa' ? 'wa' : 'sms'; v.phoneTrial = !!tcode;
       v.st = 'ok'; v.okAt = now();
       save();
       open(`<h2>وصل طلب توثيقك</h2><p class="mu">تأكدنا من هويتك ورقم جوالك، وتراجع إدارة زَبون طلبك الحين. يفتح متجرك للبيع أول ما توافق.</p>${smsSteps(true)}<div class="row"><button class="bt bl" data-x>تمام</button></div>`);
