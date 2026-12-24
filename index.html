@@ -161,7 +161,10 @@ dialog{border:0;border-radius:28px;padding:24px;width:min(520px,100% - 24px);max
 .fun{display:grid;grid-template-columns:96px minmax(0,1fr) 40px;gap:10px;align-items:center;margin-top:12px}.fun .pb{margin:0;height:12px}.fun b{text-align:end}
 @media(max-width:760px){.g2c,.g3,.plg,.vks,.lkf{grid-template-columns:minmax(0,1fr)}.kpi{grid-template-columns:1fr 1fr}.kpi .kl{grid-column:1/-1}}
 .bar .sm{display:none}#app{overflow-x:clip}
-@media(max-width:640px){.bar{gap:4px;padding:6px 8px}.bar input{display:none}.bar .sm{display:grid;margin-inline-start:auto}.bar .ib{width:40px;height:40px}.bar .av{width:40px;height:40px}.bt,.seg button{padding-inline:16px}.row .bt{font-size:14px}.top h1{font-size:30px}.money .bt{font-size:15px}}
+.bar{--glass:rgba(23,43,96,.95);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 8px 24px rgba(8,20,60,.28)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .bar{--glass:rgba(12,24,62,.96)}}:root[data-theme=dark] .bar{--glass:rgba(12,24,62,.96)}
+@media(max-width:420px){.shr .g2{grid-template-columns:1fr}}
+@media(max-width:640px){.bar{gap:4px;padding:6px 8px;top:0}.bar input{display:none}.bar .sm{display:grid;margin-inline-start:auto}.bar .ib{width:40px;height:40px}.bar .av{width:40px;height:40px}.bt,.seg button{padding-inline:16px}.row .bt{font-size:14px}.top h1{font-size:30px}.money .bt{font-size:15px}}
 @media(max-width:380px){.bar [data-shop]{display:none}}
-</style><script src="qrcode.js"></script><script src="app.js"></script><script src="panel.js"></script><script src="more.js"></script><script src="shop.js"></script>
+</style><script src="qrcode.js?v=20261224c"></script><script src="app.js?v=20261224c"></script><script src="panel.js?v=20261224c"></script><script src="more.js?v=20261224c"></script><script src="shop.js?v=20261224c"></script>
 </body></html>
