@@ -43,6 +43,15 @@ async function getJ<T>(key: string, def: T): Promise<T> { const r = await db.set
 const putJ = (key: string, value: object) => db.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
 const cfgOf = async () => ({ ...CFG0, ...(await getJ<Partial<Cfg>>('web:cfg', {})) });
 const str = (v: unknown, n: number) => String(v ?? '').trim().slice(0, n);
+/** قرار الإدارة على متجر: التوثيق يُعتمد من هنا فقط، لا من بيانات المتصفح */
+async function storeState(slug: string) {
+  const rows = await db.setting.findMany({ where: { key: { startsWith: 'web:dec:' } } });
+  for (const r of rows) {
+    const x = (r.value as Record<string, { ver?: string; blocked?: boolean }>)[slug];
+    if (x) return { verified: x.ver === 'ok', blocked: !!x.blocked };
+  }
+  return { verified: false, blocked: false };
+}
 
 export async function OPTIONS(req: Request) { return new Response(null, { status: 204, headers: cors(req) }); }
 
@@ -106,6 +115,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ op: string }> 
     await db.rateLimit.deleteMany({ where: { key: `login:${u.email}` } });
     await db.session.deleteMany({ where: { userId: tok.userId } });
     return reply(req, { ok: true, email: u.email });
+  }
+
+  if (op === 'pub') {
+    // حالة المتجر للعامة وللدفع: البيع مسموح فقط لمتجر وثّقته إدارة زَبون وما هو موقوف
+    const slug = str(d.slug, 60);
+    if (!/^[a-z0-9-]{1,60}$/.test(slug)) return reply(req, { error: 'طلب غير صالح.' }, 400);
+    if (!(await rateLimit(`web-pub:${ip}`, 300, 3600))) return many();
+    const st = await storeState(slug);
+    return reply(req, { ok: true, ...st, sell: st.verified && !st.blocked });
   }
 
   if (op === 'me' || op === 'sync') {
