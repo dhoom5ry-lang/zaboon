@@ -1,9 +1,8 @@
-/* ---------- ID verification: camera + on-device reading + Nafath step ----------
+/* ---------- ID verification: camera + on-device reading + SMS step ----------
    The ID photo is read inside the visitor's browser (Tesseract.js, files in a/ocr/).
    Nothing is uploaded. The photo and the full ID number are dropped once the owner
    confirms; only the name and the last 4 digits are kept, to show on the page.
-   Nafath is not connected yet: its step is shown as pending activation, with no
-   fake number. */
+   The last step confirms the seller's phone number with an SMS code (see step 3). */
 {
 const IDV = {};
 window.IDV = IDV;
@@ -242,21 +241,103 @@ const form = (f, lead, note) => {
     v.st = 'id';
     save();
     wipe();
-    IDV.nafath();
+    IDV.sms();
     app('verify');
   };
 };
 
-/* ---- step 3: Nafath (pending activation) ---- */
-IDV.nafath = () => {
-  open(`<h2>الخطوة الأخيرة: التأكيد عبر نفاذ</h2><p class="mu">حفظنا تأكيدك للبيانات. باقي خطوة نفاذ عشان يكتمل التوثيق.</p>
-    <ol class="idst">
+/* ---- step 3: confirm the phone number by SMS code ----
+   Sending uses Firebase phone sign-in from the browser. It switches on once a
+   Firebase project's web config is pasted into SMS_FB below (the config is public,
+   not a secret). Until then the step says that sending isn't switched on yet.
+   It can't run inside the claude.ai frame, which blocks Google's reCAPTCHA. */
+const SMS_FB = null; // e.g. { apiKey: '...', authDomain: '...', projectId: '...', appId: '...' }
+const FBV = '10.12.5';
+const smsReady = () => !!SMS_FB && !ONC;
+let fbAuth = null, fbConf = null, fbCap = null, fbTimer = null;
+
+const fbLoad = async () => {
+  if (fbAuth) return fbAuth;
+  if (!window.firebase) for (const f of ['app', 'auth']) await new Promise((ok, no) => {
+    const s = document.createElement('script');
+    s.src = `https://www.gstatic.com/firebasejs/${FBV}/firebase-${f}-compat.js`;
+    s.onload = ok; s.onerror = no; document.head.appendChild(s);
+  });
+  const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(SMS_FB);
+  fbAuth = app.auth(); fbAuth.languageCode = 'ar';
+  return fbAuth;
+};
+const rcBox = () => {
+  let b = document.getElementById('idv-rc');
+  if (!b) { b = document.createElement('div'); b.id = 'idv-rc'; document.body.appendChild(b); }
+  return b;
+};
+const sa = s => { const d = ar(s).replace(/\D/g, '').replace(/^(00966|966)/, '').replace(/^0/, ''); return /^5\d{8}$/.test(d) ? d : ''; };
+const smsSteps = done => `<ol class="idst">
       <li class="ok">${IL('check', 16)}<span><b>تصوير الهوية وتأكيد البيانات</b><small class="mu">تم</small></span></li>
-      <li>${IL('smartphone', 16)}<span><b>نرسل طلب إلى تطبيق نفاذ</b><small class="mu">على رقم هويتك</small></span></li>
-      <li>${IL('hash', 16)}<span><b>يطلع لك هنا رقم من خانتين</b><small class="mu">تفتح نفاذ وتختار نفس الرقم</small></span></li>
-    </ol>
-    <div class="sr" style="margin-top:14px;background:var(--soft)">${IL('clock', 20)}<span>ربط زبون بنفاذ قيد التفعيل الرسمي. أول ما يتفعّل، تكمل الخطوة من صفحة التحقق.</span></div>
-    <div class="row"><button class="bt bl" disabled>${IL('send', 18)}إرسال طلب نفاذ · قريبًا</button><button class="bt dl" data-x>تمام</button></div>`);
+      <li class="${done ? 'ok' : ''}">${IL(done ? 'check' : 'smartphone', 16)}<span><b>تأكيد رقم الجوال برمز SMS</b><small class="mu">${done ? 'تم' : 'نرسل رمز من 6 أرقام لجوالك'}</small></span></li>
+    </ol>`;
+
+IDV.sms = () => {
+  const ready = smsReady();
+  open(`<h2>الخطوة الأخيرة: تأكيد رقم الجوال</h2><p class="mu">حفظنا تأكيدك لبيانات الهوية. اكتب رقم جوالك ونرسل لك رمز تحقق.</p>${smsSteps(false)}
+    <form id="idv-sf" novalidate>
+      <label for="idv-ph">رقم الجوال</label><input id="idv-ph" dir="ltr" inputmode="tel" autocomplete="tel" placeholder="05xxxxxxxx" maxlength="14">
+      <p class="ckl" id="idv-se" role="alert" style="color:light-dark(#c22b3b,#ff98a2);display:none"></p>
+      ${ready ? '' : `<div class="sr" style="margin-top:14px;background:var(--soft)">${IL('clock', 20)}<span>إرسال رسائل التحقق يتفعّل بعد ربط زبون بمزوّد الرسائل. أول ما يتفعّل، تكمل الخطوة من صفحة التحقق.</span></div>`}
+      <div class="row"><button class="bt bl" type="submit" id="idv-sb" ${ready ? '' : 'disabled'}>${IL('send', 18)}${ready ? 'أرسل الرمز' : 'أرسل الرمز · قريبًا'}</button><button class="bt dl" type="button" data-x>لاحقًا</button></div>
+    </form>`, 'sms');
+  $('#idv-ph').oninput = e => { e.target.value = ar(e.target.value).replace(/[^\d+ ]/g, ''); };
+  $('#idv-sf').onsubmit = async e => {
+    e.preventDefault();
+    const err = m => { const x = $('#idv-se'); x.textContent = m; x.style.display = 'flex'; };
+    const n = sa($('#idv-ph').value);
+    if (!n) return err('اكتب رقم جوال سعودي يبدأ بـ 05 ومن 10 أرقام.');
+    if (!smsReady()) return;
+    const b = $('#idv-sb'); b.disabled = true; b.textContent = 'نرسل الرمز…';
+    try {
+      const auth = await fbLoad();
+      if (fbCap) { try { fbCap.clear(); } catch (x) {} }
+      fbCap = new firebase.auth.RecaptchaVerifier(rcBox(), { size: 'invisible' });
+      fbConf = await auth.signInWithPhoneNumber('+966' + n, fbCap);
+      smsCode(n);
+    } catch (x) {
+      b.disabled = false; b.innerHTML = IL('send', 18) + 'أرسل الرمز';
+      err(/too-many|quota/.test(x && x.code) ? 'طلبات كثيرة على هذا الرقم. جرّب بعد شوي.' : /invalid-phone/.test(x && x.code) ? 'رقم الجوال غير صحيح.' : 'ما قدرنا نرسل الرمز الحين. جرّب مرة ثانية.');
+    }
+  };
+};
+
+const smsCode = n => {
+  open(`<h2>اكتب رمز التحقق</h2><p class="mu">أرسلنا رمز من 6 أرقام إلى <span dir="ltr">05••••${n.slice(-4)}</span>.</p>
+    <form id="idv-cf" novalidate>
+      <label for="idv-cd">الرمز</label><input id="idv-cd" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" style="letter-spacing:.4em;text-align:center">
+      <p class="ckl" id="idv-ce" role="alert" style="color:light-dark(#c22b3b,#ff98a2);display:none"></p>
+      <div class="row"><button class="bt bl" type="submit">${IL('check', 18)}تأكيد</button><button class="bt dl" type="button" id="idv-rs" disabled>إعادة الإرسال <span id="idv-tm">60</span></button><button class="bt dl" type="button" id="idv-ch">تغيير الرقم</button></div>
+    </form>`, 'sms');
+  let t = 60; clearInterval(fbTimer);
+  fbTimer = setInterval(() => { const el = $('#idv-tm'), rb = $('#idv-rs'); if (!el) return clearInterval(fbTimer); if (--t <= 0) { clearInterval(fbTimer); rb.disabled = false; el.textContent = ''; } else el.textContent = t; }, 1000);
+  $('#idv-cd').oninput = e => { e.target.value = ar(e.target.value).replace(/\D/g, '').slice(0, 6); };
+  $('#idv-ch').onclick = IDV.sms;
+  $('#idv-rs').onclick = () => { IDV.sms(); $('#idv-ph').value = '0' + n; };
+  $('#idv-cf').onsubmit = async e => {
+    e.preventDefault();
+    const code = $('#idv-cd').value, err = m => { const x = $('#idv-ce'); x.textContent = m; x.style.display = 'flex'; };
+    if (code.length != 6) return err('الرمز من 6 أرقام.');
+    try {
+      await fbConf.confirm(code);
+      try { await fbAuth.signOut(); } catch (x) {}
+      clearInterval(fbTimer); fbConf = null;
+      const v = S.ver;
+      v.phone = '05••••' + n.slice(-4);
+      v.st = 'ok'; v.okAt = now();
+      save();
+      open(`<h2>تم توثيق حسابك</h2><p class="mu">تأكدنا من بيانات هويتك ورقم جوالك.</p>${smsSteps(true)}<div class="row"><button class="bt bl" data-x>تمام</button></div>`);
+      app('verify');
+    } catch (x) {
+      err(/expired/.test(x && x.code) ? 'انتهت صلاحية الرمز. اطلب رمز جديد.' : 'الرمز غير صحيح. تأكد منه وجرّب مرة ثانية.');
+    }
+  };
 };
 
 /* ---- the verification page ---- */
@@ -266,11 +347,11 @@ V.verify = () => {
   const v = S.ver;
   let h = _V();
   if (v.st != 'id' || !v.id) return h;
-  h = h.replace(/<span class="vst "><i><\/i>[^<]*<\/span>/, '<span class="vst nf"><i></i>بانتظار نفاذ</span>');
-  const card = `<div class="pan idsum"><div class="hdr"><h2>حالة التوثيق</h2><span class="chip">قيد التفعيل</span></div>
+  h = h.replace(/<span class="vst "><i><\/i>[^<]*<\/span>/, '<span class="vst nf"><i></i>بانتظار تأكيد الجوال</span>');
+  const card = `<div class="pan idsum"><div class="hdr"><h2>حالة التوثيق</h2><span class="chip">باقي خطوة</span></div>
     <ol class="idst">
       <li class="ok">${IL('check', 16)}<span><b>${esc(v.id.doc || 'الهوية')}: البيانات مؤكدة</b><small class="mu">${esc(v.id.nm)} · <span dir="ltr">${esc(v.id.mask)}</span></small></span></li>
-      <li>${IL('clock', 16)}<span><b>التأكيد عبر نفاذ</b><small class="mu">يتفعّل بعد ربط زبون رسميًا بنفاذ</small></span></li>
+      <li>${IL('smartphone', 16)}<span><b>تأكيد رقم الجوال برمز SMS</b><small class="mu">${smsReady() ? 'باقي هذي الخطوة' : 'يتفعّل بعد ربط مزوّد الرسائل'}</small></span></li>
     </ol>
     <div class="row"><button class="bt dl" id="idv-again">${IL('camera', 18)}إعادة تصوير الهوية</button><button class="bt dl" id="idv-del">${IL('trash-2', 18)}حذف بيانات الهوية</button></div></div>`;
   return h.replace('<div class="cols">', card + '<div class="cols">');
@@ -279,8 +360,8 @@ W.verify = () => {
   _W();
   const v = S.ver, go = $('#v-go');
   if (go && v.st != 'ok' && isSA(v)) {
-    go.textContent = v.st == 'id' ? 'متابعة: التأكيد عبر نفاذ' : 'ابدأ تصوير ' + v.doc;
-    go.onclick = () => (v.st == 'id' && v.id ? IDV.nafath() : IDV.start());
+    go.textContent = v.st == 'id' ? 'متابعة: تأكيد رقم الجوال' : 'ابدأ تصوير ' + v.doc;
+    go.onclick = () => (v.st == 'id' && v.id ? IDV.sms() : IDV.start());
   }
   const ag = $('#idv-again'), dl = $('#idv-del');
   if (ag) ag.onclick = () => { if (!isSA(v)) { v.kind = 'ind'; v.c = 'SA'; v.doc = v.id && v.id.doc || 'الهوية الوطنية'; } IDV.start(); };
