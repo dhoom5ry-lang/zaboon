@@ -6,27 +6,32 @@ import type { Role } from '@/generated/prisma/client';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-/** Brevo عبر HTTPS لأن بعض الاستضافات تقفل منافذ SMTP، وإلا فخادم SMTP */
-async function deliver(m: { to: string; subject: string; text: string; html: string }) {
-  if (env.gmailUrl && env.gmailKey) {
-    // سكربت Google Apps Script في حساب صاحب الموقع (docs/gmail-script.gs). ينفّذ الإرسال ثم يحوّل إلى صفحة الرد
-    const r = await fetch(env.gmailUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(30000), body: JSON.stringify({ key: env.gmailKey, ...m }) });
-    const raw = await r.text(); let d: { ok?: boolean; error?: string } = {};
-    try { d = JSON.parse(raw); } catch { throw new Error(`Gmail ${r.status}: الرابط لا يرد كما يجب. تأكد أن النشر «Web app» ومتاح لـ Anyone`); }
-    if (!d.ok) throw new Error(`Gmail: ${d.error ?? r.status}`);
-    return;
-  }
-  if (!env.brevoKey) {
-    const { createTransport } = await import('nodemailer');
-    await createTransport(env.smtpUrl).sendMail({ from: env.mailFrom, ...m });
-    return;
-  }
+type Mail = { to: string; subject: string; text: string; html: string };
+// سكربت Google Apps Script في حساب صاحب الموقع (docs/gmail-script.gs)
+async function viaGmail(m: Mail) {
+  const r = await fetch(env.gmailUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(30000), body: JSON.stringify({ key: env.gmailKey, ...m }) });
+  const raw = await r.text(); let d: { ok?: boolean; error?: string } = {};
+  try { d = JSON.parse(raw); } catch { throw new Error(`Gmail ${r.status}: الرابط لا يرد كما يجب. تأكد أن النشر «Web app» ومتاح لـ Anyone`); }
+  if (!d.ok) throw new Error(`Gmail: ${d.error ?? r.status}`);
+}
+// Brevo عبر HTTPS من دومين زبون، لأن رسائل جيميل الشخصي تروح لمجلد الرسائل غير المرغوبة
+async function viaBrevo(m: Mail) {
   const from = env.mailFrom.match(/^\s*(.*?)\s*<([^<>]+)>\s*$/);
   const r = await fetch(env.brevoUrl, {
     method: 'POST', headers: { 'api-key': env.brevoKey, 'content-type': 'application/json', accept: 'application/json' }, signal: AbortSignal.timeout(15000),
     body: JSON.stringify({ sender: from ? { name: from[1] || 'زَبون', email: from[2] } : { email: env.mailFrom.trim() }, to: [{ email: m.to }], subject: m.subject, htmlContent: m.html, textContent: m.text }),
   });
   if (!r.ok) throw new Error(`Brevo ${r.status}: ${(await r.text()).slice(0, 240)}`);
+}
+/** Brevo أولًا إذا انضاف مفتاحه (ولو فشل نرجع لجيميل)، ثم جيميل، ثم خادم SMTP */
+async function deliver(m: Mail) {
+  const gmail = !!(env.gmailUrl && env.gmailKey);
+  if (env.brevoKey) {
+    try { return await viaBrevo(m); } catch (e) { if (!gmail) throw e; console.error('Brevo failed, using Gmail:', (e as Error).message); }
+  }
+  if (gmail) return viaGmail(m);
+  const { createTransport } = await import('nodemailer');
+  await createTransport(env.smtpUrl).sendMail({ from: env.mailFrom, ...m });
 }
 
 export async function sendEmail(to: string, subject: string, body: string, link?: { href: string; label: string }) {
