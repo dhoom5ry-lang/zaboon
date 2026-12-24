@@ -2,7 +2,7 @@
 /* ---------- لوحة إدارة زَبون (لصاحب المنصة فقط) ---------- */
 let AD=null,ADL=0,AERR='',RDY=0,OWNR=0,WST=null;
 ready.then(()=>{RDY=1}).catch(()=>{RDY=1});
-const ZADM=!!window.ZADM,isAdm=()=>ZADM&&!!(R.on&&R.tk&&R.role=='ADMIN');
+if(window.ZADM)document.documentElement.classList.add('zadm');const ZADM=!!window.ZADM,isAdm=()=>ZADM&&!!(R.on&&R.tk&&R.role=='ADMIN');
 const wapi=async(op,b={})=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),75000);try{const r=await fetch(API+op,{method:'POST',headers:{'content-type':'text/plain'},body:JSON.stringify({tk:R.tk,...b}),signal:c.signal});let d={};try{d=await r.json()}catch{}if(!r.ok||!d.ok){const e=new Error(d.error||'تعذّر الاتصال بالخادم. حاول مرة ثانية.');e.st=r.status;e.out=!!d.out;throw e}return d}catch(x){if(x.st)throw x;throw new Error(x.name=='AbortError'?'الخادم تأخر في الرد. حاول مرة ثانية بعد دقيقة.':'تعذّر الاتصال بالخادم. تأكد من الإنترنت وحاول مرة ثانية.')}finally{clearTimeout(t)}};
 
 /* ملخص المتجر الذي يصل لصاحب المنصة: بلا صور ولا أكواد ولا أرقام جوالات */
