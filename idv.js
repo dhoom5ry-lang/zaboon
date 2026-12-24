@@ -290,12 +290,19 @@ const smsSteps = done => `<ol class="idst">
 
 // WhatsApp needs Zaboon's own server (WhatsApp Business Platform keeps its token secret),
 // so it switches on once WA_API points at that server's send/check endpoints.
-const WA_API = null; // e.g. 'https://zaboon-api.example/wa-otp'
-const waReady = () => !!WA_API;
+const WA_API = 'https://zaboon-wa-otp.onrender.com/wa-otp';
+let waState = null; // null = not checked yet, true / false = server says WhatsApp is set up
+const waCheck = () => {
+  if (!WA_API || ONC) { waState = false; return Promise.resolve(false); }
+  return fetch(WA_API + '/status').then(r => r.json()).then(j => (waState = !!j.ready)).catch(() => (waState = false));
+};
+const waReady = () => waState === true;
 const chReady = ch => ch == 'wa' ? waReady() : smsReady();
 
 IDV.sms = keep => {
   const v = S.ver, ch = v.ch == 'wa' ? 'wa' : 'sms', ready = chReady(ch);
+  // the WhatsApp server can take a while to wake up: check, then redraw this step
+  if (ch == 'wa' && waState === null) waCheck().then(() => { if (D.open && D.dataset.k == 'sms' && $('#idv-sf')) IDV.sms($('#idv-ph').value); });
   open(`<h2>الخطوة الأخيرة: تأكيد رقم الجوال</h2><p class="mu">حفظنا تأكيدك للبيانات. اكتب رقم جوالك، واختر وين يوصلك رمز التحقق.</p>${smsSteps(false)}
     <form id="idv-sf" novalidate>
       <label for="idv-ph">رقم الجوال</label><input id="idv-ph" dir="ltr" inputmode="tel" autocomplete="tel" placeholder="05xxxxxxxx" maxlength="14" value="${esc(keep || '')}">
@@ -305,7 +312,7 @@ IDV.sms = keep => {
         <button type="button" role="radio" data-ch="wa" aria-checked="${ch == 'wa'}"><img src="a/wa-logo.webp" alt="" width="34" height="34"><b>واتساب</b></button>
       </div>
       <p class="ckl" id="idv-se" role="alert" style="color:light-dark(#c22b3b,#ff98a2);display:none"></p>
-      ${ready ? '' : `<div class="sr" style="margin-top:14px;background:var(--soft)">${IL('clock', 20)}<span>${ch == 'wa' ? 'إرسال الرمز على واتساب يتفعّل بعد ربط زبون بواتساب للأعمال.' : 'إرسال رسائل SMS يتفعّل بعد ربط زبون بمزوّد الرسائل.'} أول ما يتفعّل، تكمل الخطوة من صفحة التحقق.</span></div>`}
+      ${ready ? '' : `<div class="sr" style="margin-top:14px;background:var(--soft)">${IL('clock', 20)}<span>${ch == 'wa' && waState === null ? 'نتأكد من خدمة واتساب…' : (ch == 'wa' ? 'إرسال الرمز على واتساب يتفعّل بعد ربط زبون بواتساب للأعمال.' : 'إرسال رسائل SMS يتفعّل بعد ربط زبون بمزوّد الرسائل.') + ' أول ما يتفعّل، تكمل الخطوة من صفحة التحقق.'}</span></div>`}
       <div class="row"><button class="bt bl" type="submit" id="idv-sb" ${ready ? '' : 'disabled'}>${IL('send', 18)}${ready ? 'أرسل الرمز' : 'أرسل الرمز · قريبًا'}</button><button class="bt dl" type="button" data-x>لاحقًا</button></div>
     </form>`, 'sms');
   $('#idv-ph').oninput = e => { e.target.value = ar(e.target.value).replace(/[^\d+ ]/g, ''); };
@@ -320,9 +327,9 @@ IDV.sms = keep => {
     if (ch == 'wa') {
       try {
         const r = await fetch(WA_API + '/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: '+966' + n }) });
-        if (!r.ok) throw new Error('send');
+        if (!r.ok) throw new Error(r.status == 429 ? 'many' : 'send');
         smsCode(n, 'wa');
-      } catch (x) { b.disabled = false; b.innerHTML = IL('send', 18) + 'أرسل الرمز'; err('ما قدرنا نرسل الرمز على واتساب الحين. جرّب مرة ثانية.'); }
+      } catch (x) { b.disabled = false; b.innerHTML = IL('send', 18) + 'أرسل الرمز'; err(x.message == 'many' ? 'طلبات كثيرة على هذا الرقم. جرّب بعد دقيقة.' : 'ما قدرنا نرسل الرمز على واتساب الحين. جرّب مرة ثانية.'); }
       return;
     }
     try {
