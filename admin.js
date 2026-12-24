@@ -7,7 +7,7 @@ const wapi=async(op,b={})=>{const c=new AbortController(),t=setTimeout(()=>c.abo
 
 /* ملخص المتجر الذي يصل لصاحب المنصة: بلا صور ولا أكواد ولا أرقام جوالات */
 const snap=s=>{const st=s.store;st.at??=now();const v=s.ver||{},ok=x=>!x.demo&&!x.fill;return{slug:st.slug,name:st.name,color:st.color,at:st.at,pub:st.pub,kinds:(st.kinds||[]).slice(0,6),plan:s.bill?.plan||'free',yr:!!s.bill?.yr,
-ver:{st:v.st||'none',kind:v.kind,doc:v.doc,c:v.c,nm:v.id?.nm||'',mask:v.id?.mask||'',sub:v.id?.at||v.at||0},
+ver:{st:v.st||'none',kind:v.kind,doc:v.doc,c:v.c,nm:v.id?.nm||'',mask:v.id?.mask||'',ph:v.phone?.mask||v.ph||'',sub:v.sub||v.id?.at||v.at||0},
 products:s.products.filter(ok).slice(0,300).map(p=>({id:p.id,name:String(p.name).slice(0,120),type:p.type,price:p.price,vis:p.vis,left:isC(p)?p.codes.length:null,at:p.at||0})),
 orders:s.orders.filter(ok).slice(0,400).map(o=>({id:o.id,no:o.no,at:o.at,total:tot(o),st:o.st,items:oname(o).slice(0,160),method:o.method||''})),
 issues:(s.issues||[]).slice(0,100).map(x=>({id:x.id,title:String(x.title||'').slice(0,120),t:String(x.t||'').slice(0,400),reply:String(x.reply||'').slice(0,400),st:x.st,at:x.at,no:x.no})),
@@ -15,14 +15,14 @@ payouts:(s.payouts||[]).slice(0,100).map(p=>({amt:p.amt,st:p.st,at:p.at,b:p.b||'
 rv:{n:(s.reviews||[]).length,wait:(s.reviews||[]).filter(r=>!r.ok).length},vis30:(s.visits||[]).filter(x=>now()-x.at<2592e6).length}};
 
 /* مزامنة الملخص مع الخادم واستلام قرارات صاحب المنصة */
-const wapply=d=>{R.wcfg=d.cfg||{};let ch=0;const dec=d.dec||{};for(const s of R.stores){const x=dec[s.store.slug];if(!x)continue;if(!!x.blocked!=!!s.store.blocked||(x.note||'')!=(s.store.bnote||'')){s.store.blocked=!!x.blocked;s.store.bnote=x.note||'';ch=1}if(x.ver&&x.vat>(s.ver.dat||0)){s.ver.dat=x.vat;s.ver.st=x.ver;s.ver.reason=x.reason||'';ch=1}}if(d.role)R.role=d.role;return ch};
-const wsync=async()=>{if(ONC||!R.on||!R.tk)return;try{const d=await wapi('sync',{stores:R.stores.map(snap)});if(wapply(d)){save();if(/^(dash|verify)$/.test(cur))app(cur)}}catch(x){if(x.st==401){R.tk=null;R.role='';try{localStorage.setItem(K,JSON.stringify(R))}catch{}}}};
+const wapply=d=>{R.wcfg=d.cfg||{};let ch=0;const dec=d.dec||{};for(const s of R.stores){const x=dec[s.store.slug],ok=x?.ver=='ok'?1:0;if((s.ver.adm||0)!=ok){s.ver.adm=ok;if(!ok&&s.ver.st=='ok')s.ver.st='none';ch=1}if(!x)continue;if(!!x.blocked!=!!s.store.blocked||(x.note||'')!=(s.store.bnote||'')){s.store.blocked=!!x.blocked;s.store.bnote=x.note||'';ch=1}if(x.ver&&x.vat>(s.ver.dat||0)){s.ver.dat=x.vat;s.ver.st=x.ver;s.ver.reason=x.reason||'';ch=1}}if(d.role)R.role=d.role;return ch};
+const wsync=async()=>{if(ONC||!R.on||!R.tk)return;try{const d=await wapi('sync',{stores:R.stores.map(snap)});if(wapply(d)){save();if(/^(dash|verify|editor)$/.test(cur))app(cur)}}catch(x){if(x.st==401){R.tk=null;R.role='';try{localStorage.setItem(K,JSON.stringify(R))}catch{}}}};
 window.onSave=()=>{clearTimeout(WST);WST=setTimeout(wsync,3000)};
 ready.then(async()=>{if(ONC&&window.claude?.use){try{const u=await claude.use('user');OWNR=u?await u.isOwner():0}catch{}}if(/^a-/.test(location.hash.slice(1)))route()});
 if(!ONC&&R.on&&R.tk)setTimeout(wsync,1500);
 
 /* تنبيهات للبائع من المنصة */
-const wban=()=>{const c=R.wcfg||{},s=S?.store,a=[];if(s?.blocked)a.push(['rd','متجرك موقوف مؤقتًا من إدارة زَبون',s.bnote||'تواصل مع الدعم لمعرفة السبب.']);if(S?.ver?.st=='none'&&S.ver.reason)a.push(['w1','طلب توثيق متجرك ما انقبل',S.ver.reason]);if(c.note)a.push(['','إعلان من زَبون',c.note]);return a.map(x=>`<div class="pan abn ${x[0]}"><b>${esc(x[1])}</b><p class="mu">${esc(x[2])}</p>${c.support&&x[0]?`<a class="lk" href="mailto:${esc(c.support)}" dir="ltr">${esc(c.support)}</a>`:''}</div>`).join('')};
+const wban=()=>{const c=R.wcfg||{},s=S?.store,a=[];if(S&&!S.ver?.adm)a.push(S.ver.st&&S.ver.st!='none'?['w1','متجرك تحت المراجعة','أرسلت طلب التوثيق، وتراجعه إدارة زَبون الحين. ما يقدر أحد يشوف متجرك أو يشتري منه لين يتوثّق.']:['w1','وثّق متجرك عشان تبدأ البيع','متجرك مخفي عن العملاء وما يقدر أحد يشتري منه لين توثّقه وتوافق عليه إدارة زَبون.','verify']);if(s?.blocked)a.push(['rd','متجرك موقوف مؤقتًا من إدارة زَبون',s.bnote||'تواصل مع الدعم لمعرفة السبب.']);if(S?.ver?.st=='none'&&S.ver.reason)a.push(['w1','طلب توثيق متجرك ما انقبل',S.ver.reason]);if(c.note)a.push(['','إعلان من زَبون',c.note]);return a.map(x=>`<div class="pan abn ${x[0]}"><b>${esc(x[1])}</b><p class="mu">${esc(x[2])}</p>${x[3]?`<button class="bt bl" data-go="${x[3]}" style="margin-top:10px">وثّق متجرك</button>`:''}${c.support&&x[0]?`<a class="lk" href="mailto:${esc(c.support)}" dir="ltr">${esc(c.support)}</a>`:''}</div>`).join('')};
 {const vd=V.dash;V.dash=()=>{const h=vd(),i=h.indexOf('</div></div>')+12;return h.slice(0,i)+wban()+h.slice(i)}}
 
 /* ---------- بيانات اللوحة ---------- */
@@ -34,9 +34,9 @@ const APR=()=>AST().flatMap(s=>(s.products||[]).map(p=>({...p,s})));
 const done=o=>o.st=='مكتمل',ssum=s=>cents((s.orders||[]).filter(done).reduce((a,o)=>a+o.total,0));
 const pfee=k=>{const f=(PL.find(p=>p.k==k)||PL[0]).f,m=f.match(/([\d.]+)%\s*\+\s*([\d.]+)/);return m?[+m[1],+m[2]]:[0,0]};
 const scom=s=>{const[r,x]=pfee(s.plan);return cents((s.orders||[]).filter(done).reduce((a,o)=>a+o.total*r/100+x,0))};
-const vst=s=>s.dec.ver&&s.dec.vat>(s.ver.sub||0)?(s.dec.ver=='ok'?'ok':'rj'):s.ver.st;
-const VL={ok:['موثّق','g'],id:['بانتظار نفاذ','w1'],rev:['قيد المراجعة','w1'],rj:['مرفوض','r1'],none:['غير موثّق','']};
-const vpend=s=>['id','rev'].includes(s.ver.st)&&!(s.dec.vat>(s.ver.sub||0));
+const vst=s=>s.dec.ver&&s.dec.vat>(s.ver.sub||0)?(s.dec.ver=='ok'?'ok':'rj'):s.dec.ver=='ok'?'ok':['none','ok','',undefined].includes(s.ver.st)?'none':'rev';
+const VL={ok:['موثّق','g'],rev:['ينتظر قرارك','w1'],rj:['مرفوض','r1'],none:['غير موثّق','']};
+const vpend=s=>!['none','ok','',undefined].includes(s.ver.st)&&!(s.dec.vat>(s.ver.sub||0));
 const RL={ADMIN:'مدير المنصة',USER:'مستخدم',SUPPORT:'الدعم',MODERATOR:'مشرف',FINANCE:'المالية'};
 const aago=t=>{if(!t)return'—';const m=Math.round((now()-new Date(t))/6e4);return m<2?'الحين':m<60?'قبل '+m+' دقيقة':m<1440?'قبل '+Math.round(m/60)+' ساعة':when(t)};
 const uini=u=>esc(([...(u.name||u.email||'ز')][0]||'ز').toUpperCase());
