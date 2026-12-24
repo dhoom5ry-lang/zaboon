@@ -12,10 +12,10 @@ const IO=(n,s=40)=>IL(ICL[n]||'package',s>=60?44:s>=46?28:s>=36?24:s);
 const LG='<svg class="lg" role="img" aria-label="زَبون"><use href="#lg"/></svg>';
 const T={file:['ملف','file'],code:['أكواد','key'],card:['بطاقة','card'],sub:['اشتراك','sub'],srv:['خدمة','star'],link:['رابط','link']};
 const COL=['#2457E6','#172B59','#5A4FE0','#0B8F6A','#B3344E'];
-const SEC={banner:'بنر الترحيب',products:'أحدث المنتجات',about:'نص تعريفي',faq:'الأسئلة الشائعة',blocks:'المحتوى المخصص',cats:'الأقسام'};
+const SEC={banner:'بنر الترحيب',about:'نص تعريفي',faq:'الأسئلة الشائعة',blocks:'المحتوى المخصص',cats:'الأقسام'};
 const K='zaboon-v2',base=()=>({products:[],orders:[],seq:1001,cats:[],perks:[],pages:[],posts:[],blocks:[],reviews:[],issues:[],staff:[],coupons:[],cards:[],banks:[],payouts:[],visits:[],carts:[],evs:[],bill:{plan:'free',yr:false,auto:false,paused:0,hist:[]},ver:{kind:'ind',c:'SA',st:'none'},goal:0,auto:false,fee:10,fix:0,methods:{mada:1,visa:1,mc:1,apple:1,stc:1}});
 let DBR=null,R={user:null,on:0,cur:0,stores:[],at:0},S=null,lang='ar',DB=null,UID=null,AS=null,DL=null;
-const norm=s=>{const b=base();for(const k in b)s[k]??=b[k];Object.assign(s.store,{logo:'',banner:'',kinds:[],social:[],desc:s.store.about||'',biz:'',...s.store});s.store.pub??=true;for(const k of['blocks','cats'])if(!s.store.secs.some(x=>x.k==k))s.store.secs.push({k,on:true});s.products.forEach(p=>{p.imgs??=p.img?[p.img]:[];p.vis??=p.on===false?'hide':'on'});s.orders.forEach(o=>o.items??=[{name:o.name,price:o.price,qty:1,got:o.got,type:'file'}]);return s};
+const norm=s=>{const b=base();for(const k in b)s[k]??=b[k];Object.assign(s.store,{logo:'',banner:'',kinds:[],social:[],desc:s.store.about||'',biz:'',...s.store});s.store.pub??=true;for(const k of['blocks','cats'])if(!s.store.secs.some(x=>x.k==k))s.store.secs.push({k,on:true});s.store.secs=s.store.secs.filter(x=>SEC[x.k]);s.products.forEach(p=>{p.imgs??=p.img?[p.img]:[];p.vis??=p.on===false?'hide':'on'});s.orders.forEach(o=>o.items??=[{name:o.name,price:o.price,qty:1,got:o.got,type:'file'}]);return s};
 const use=i=>{R.cur=Math.max(0,Math.min(i,R.stores.length-1));S=R.stores[R.cur]||null};
 const load=o=>{R={...R,...o};R.stores.forEach(norm);use(R.cur||0)};
 try{const o=JSON.parse(localStorage.getItem(K)||'null'),v=JSON.parse(localStorage.getItem('zaboon-v1')||'null');if(o)load(o);else if(v?.store)load({user:v.user,on:v.on,stores:[{store:{...v.store,pub:true},products:v.products||[],orders:v.orders||[],seq:v.seq||1001}],at:1})}catch{}
