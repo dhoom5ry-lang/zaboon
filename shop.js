@@ -6,7 +6,7 @@ const pcard=(p,e)=>`<button class="sp" ${e?'disabled':''} data-s="p:${p.id}"><sp
 function shopHome(z,e){const s=z.store,ps=z.products.filter(p=>p.vis=='on'),B={
 banner:()=>`<div class="sbn ${okImg(s.banner)?'im':''}">${im(s.banner)}<div><h1>${esc(s.title||s.name)}</h1><p>${esc(s.desc)}</p></div></div>`,
 products:()=>`<h2>أحدث المنتجات</h2>${ps.length?`<div class="sgr">${ps.map(p=>pcard(p,e)).join('')}</div>`:`<div class="emp" style="color:#172B59"><p class="mu" style="margin:0 auto">لا توجد منتجات بعد.</p></div>`}`,
-cats:()=>z.cats.length?`<h2>الأقسام</h2><div class="sgr">${z.cats.map(c=>`<button class="sp" ${e?'disabled':''} data-s="c:${c.id}"><span class="im" style="aspect-ratio:1.600">${okImg(c.img)?im(c.img):I3('folder',70)}</span><b>${esc(c.name)}</b></button>`).join('')}</div>`:'',
+cats:()=>z.cats.map(c=>{const q=ps.filter(p=>(p.cats||[]).some(x=>x==c.id));return q.length?`<h2>${esc(c.name)}</h2><div class="sgr">${q.map(p=>pcard(p,e)).join('')}</div>`:e?`<h2>${esc(c.name)}</h2><p class="mu" style="margin:8px 0 44px">لا توجد منتجات في هذا القسم.</p>`:''}).join(''),
 blocks:()=>z.blocks.filter(b=>b.on).map(b=>`<div class="pg" style="padding-block:0 44px;align-items:center;${okImg(b.img)?'':'grid-template-columns:minmax(0,1fr)'}"><div><h2>${esc(b.name)}</h2><p style="white-space:pre-line;margin-top:8px">${esc(b.desc)}</p></div>${okImg(b.img)?`<div class="big" style="aspect-ratio:1.500">${im(b.img)}</div>`:''}</div>`).join(''),
 about:()=>s.about?`<div style="margin-bottom:44px"><h2>عن المتجر</h2><p style="white-space:pre-line;margin-top:8px">${esc(s.about)}</p></div>`:'',
 faq:()=>`<div style="margin-bottom:44px"><h2>الأسئلة الشائعة</h2><p style="margin-top:8px"><b>متى أستلم منتجي؟</b><br>فور تأكيد الدفع.</p></div>`};
