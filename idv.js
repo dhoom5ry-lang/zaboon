@@ -332,7 +332,7 @@ const smsCode = n => {
       v.phone = '05••••' + n.slice(-4);
       v.st = 'ok'; v.okAt = now();
       save();
-      open(`<h2>تم توثيق حسابك</h2><p class="mu">تأكدنا من بيانات هويتك ورقم جوالك.</p>${smsSteps(true)}<div class="row"><button class="bt bl" data-x>تمام</button></div>`);
+      open(`<h2>وصل طلب توثيقك</h2><p class="mu">تأكدنا من هويتك ورقم جوالك، وتراجع إدارة زَبون طلبك الحين. يفتح متجرك للبيع أول ما توافق.</p>${smsSteps(true)}<div class="row"><button class="bt bl" data-x>تمام</button></div>`);
       app('verify');
     } catch (x) {
       err(/expired/.test(x && x.code) ? 'انتهت صلاحية الرمز. اطلب رمز جديد.' : 'الرمز غير صحيح. تأكد منه وجرّب مرة ثانية.');
