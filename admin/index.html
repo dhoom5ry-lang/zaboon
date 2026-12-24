@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><title>إدارة زَبون</title><style>html,body{margin:0;min-height:100%;background:#172B59;color:#fff;font-family:system-ui,sans-serif}p{text-align:center;margin-top:40vh}</style></head>
+<body><p id="w">جاري فتح لوحة الإدارة…</p>
+<script>
+/* لوحة إدارة زَبون على رابط مستقل: نفس ملفات الموقع، وتفتح على وضع الإدارة فقط */
+fetch('/index.html',{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(t){
+t=t.replace('<head>','<head><base href="/"><meta name="robots" content="noindex,nofollow"><script>window.ZADM=1<\/script>').replace(/<title>[^<]*<\/title>/,'<title>إدارة زَبون<\/title>');
+document.open();document.write(t);document.close();
+}).catch(function(){document.getElementById('w').textContent='تعذّر فتح لوحة الإدارة. تأكد من الإنترنت وأعد تحميل الصفحة.'});
+</script></body></html>
