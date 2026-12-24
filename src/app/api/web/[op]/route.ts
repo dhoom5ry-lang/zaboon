@@ -37,8 +37,8 @@ async function who(d: Record<string, unknown>) {
   if (Date.now() - s.lastSeenAt.getTime() > 10 * 60e3) await db.session.updateMany({ where: { id: s.id }, data: { lastSeenAt: new Date() } });
   return s.user;
 }
-type Cfg = { fee: number; fix: number; note: string; closed: boolean; support: string };
-const CFG0: Cfg = { fee: 10, fix: 0, note: '', closed: false, support: '' };
+type Cfg = { note: string; closed: boolean; support: string };
+const CFG0: Cfg = { note: '', closed: false, support: '' };
 async function getJ<T>(key: string, def: T): Promise<T> { const r = await db.setting.findUnique({ where: { key } }); return (r?.value as T) ?? def; }
 const putJ = (key: string, value: object) => db.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
 const cfgOf = async () => ({ ...CFG0, ...(await getJ<Partial<Cfg>>('web:cfg', {})) });
@@ -173,9 +173,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ op: string }> 
       return reply(req, { ok: true, dec: cur });
     }
     if (a === 'cfg') {
-      const c = (d.cfg ?? {}) as Record<string, unknown>, n = (v: unknown, max: number) => Math.max(0, Math.min(max, Math.round(Number(v) * 100) / 100 || 0));
-      const sup = mailOf(c.support);
-      const cfg: Cfg = { fee: n(c.fee, 50), fix: n(c.fix, 100), note: str(c.note, 300), closed: !!c.closed, support: sup };
+      const c = (d.cfg ?? {}) as Record<string, unknown>;
+      const cfg: Cfg = { note: str(c.note, 300), closed: !!c.closed, support: mailOf(c.support) };
       await putJ('web:cfg', cfg);
       await audit(actor, 'web.cfg', 'settings', cfg);
       return reply(req, { ok: true, cfg });
