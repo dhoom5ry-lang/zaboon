@@ -154,11 +154,11 @@ export async function reportsList() {
   const rows = await db.setting.findMany({ where: { key: { startsWith: 'web:rep:' } }, orderBy: { key: 'desc' }, take: 300 });
   return rows.map((r) => r.value as Record<string, unknown>).sort((a, b) => Number(b.at ?? 0) - Number(a.at ?? 0));
 }
-export async function reportSet(id: string, st: string, note: string) {
+export async function reportSet(id: string, st: string, note: string): Promise<Record<string, unknown> | null> {
   const key = `web:rep:${id}`;
   const cur = await getJ<Record<string, unknown> | null>(key, null);
   if (!cur) return null;
-  const next = { ...cur, st: ['new', 'done', 'rejected'].includes(st) ? st : 'done', anote: note, dat: Date.now() };
+  const next: Record<string, unknown> = { ...cur, st: ['new', 'done', 'rejected'].includes(st) ? st : 'done', anote: note, dat: Date.now() };
   await putJ(key, next);
   return next;
 }
