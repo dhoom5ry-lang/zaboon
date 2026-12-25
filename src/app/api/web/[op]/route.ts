@@ -6,6 +6,7 @@ import { hashPassword, randomToken, sha256, verifyPassword } from '@/lib/crypto'
 import { sendEmail } from '@/lib/notify';
 import { PW_MIN, checkSecond, issueSession, levelOf, mfaToken, needs2fa, noteDevice, publicTrust, readMfa, webOp } from '@/lib/web/ops';
 import { permsOf, ROLE_AR, secEvent, staffRole, tlog } from '@/lib/web/trust';
+import { cleanSite, legalOp, recordConsent, reportSet, reportsList, siteOf } from '@/lib/web/legal';
 
 /** واجهة حسابات لموقع زَبون الجديد (zaboon-web): إنشاء حساب، دخول، رابط استعادة، تعيين كلمة مرور. */
 export const dynamic = 'force-dynamic';
@@ -70,11 +71,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ op: string }> 
     if (!pw) return reply(req, { error: `كلمة المرور ${PW_MIN} خانات على الأقل.` }, 400);
     if ((await cfgOf()).closed) return reply(req, { error: 'التسجيل الجديد متوقف مؤقتًا. حاول لاحقًا.' }, 403);
     if (!(await rateLimit(`web-reg:${ip}`, 10, 3600))) return many();
+    // الموافقة على الشروط وسياسة الخصوصية شرط لإنشاء الحساب، وموافقة التسويق اختيارية ومنفصلة
+    if (!(d.consent && typeof d.consent === 'object' && (d.consent as Record<string, unknown>).ok === true)) return reply(req, { error: 'وافق على الشروط وسياسة الخصوصية لإنشاء الحساب.' }, 400);
     if (await db.user.findUnique({ where: { email } })) return reply(req, { error: 'هذا البريد مسجّل. سجّل الدخول بدلًا من ذلك.' }, 409);
     const name = email.split('@')[0].slice(0, 60) || 'صاحب المتجر';
     const nu = await db.user.create({ data: { name, email, passwordHash: await hashPassword(pw), referralCode: randomToken(6).replace(/[-_]/g, 'x').toUpperCase() } });
     await noteDevice(req, nu, d.dev);
-    await tlog({ id: nu.id, email }, 'account.signup', email);
+    const cs = await recordConsent(nu.id, d);
+    await tlog({ id: nu.id, email }, 'account.signup', email, { consent: cs.v, mk: cs.mk });
     return reply(req, { ok: true, email, name, role: nu.role, tk: await issue(req, nu.id) });
   }
 
@@ -162,7 +166,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ op: string }> 
       await putJ(`web:u:${u.id}`, { email: u.email, name: u.name, at: Date.now(), stores });
     }
     const sr = await staffRole(u);
-    return reply(req, { ok: true, email: u.email, name: u.name, role: u.role, staff: sr, staffLabel: sr ? ROLE_AR[sr] : null, perms: permsOf(sr), cfg: await cfgOf(), dec: await getJ(`web:dec:${u.id}`, {}) });
+    const site = await siteOf(), cs = await getJ<{ v?: string; at?: number; mk?: boolean } | null>(`web:consent:${u.id}`, null);
+    return reply(req, { ok: true, email: u.email, name: u.name, role: u.role, staff: sr, staffLabel: sr ? ROLE_AR[sr] : null, perms: permsOf(sr), cfg: await cfgOf(), dec: await getJ(`web:dec:${u.id}`, {}), legal: { v: site.v, eff: site.eff }, consent: cs ? { v: cs.v, at: cs.at, mk: !!cs.mk } : null });
   }
 
   if (op === 'admin' || op === 'act') {
@@ -180,7 +185,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ op: string }> 
       const seen = Object.fromEntries(sess.map((x) => [x.userId, x._max.lastSeenAt]));
       const logs = await db.auditLog.findMany({ where: { action: { startsWith: 'web.' } }, orderBy: { createdAt: 'desc' }, take: 60 });
       return reply(req, {
-        ok: true, me: u.id, cfg: await cfgOf(),
+        ok: true, me: u.id, cfg: await cfgOf(), legal: await siteOf(), reports: await reportsList(),
         users: users.map((x) => ({ ...x, seen: seen[x.id] ?? null })),
         snaps: Object.fromEntries(snaps.map((x) => [x.key.slice(6), x.value])),
         dec: Object.fromEntries(decs.map((x) => [x.key.slice(8), x.value])),
@@ -220,6 +225,20 @@ export async function POST(req: Request, ctx: { params: Promise<{ op: string }> 
       await audit(actor, a === 'store' ? (cur.blocked ? 'web.store.block' : 'web.store.unblock') : (cur.ver === 'ok' ? 'web.ver.approve' : 'web.ver.reject'), `${owner.email} / ${slug}`, { note: cur.note ?? cur.reason ?? '' });
       return reply(req, { ok: true, dec: cur });
     }
+    if (a === 'legal') {
+      // بيانات المنصة النظامية وإصدار الشروط (تظهر للعامة في صفحة «بيانات المنصة» وأسفل الموقع)
+      const prev = await siteOf();
+      const site = cleanSite((d.legal ?? {}) as Record<string, unknown>, prev);
+      await putJ('web:legal', site);
+      await audit(actor, 'web.legal', 'settings', site);
+      return reply(req, { ok: true, legal: site });
+    }
+    if (a === 'rep') {
+      const r = await reportSet(str(d.id, 40), str(d.st, 10), str(d.note, 300));
+      if (!r) return reply(req, { error: 'البلاغ غير موجود.' }, 404);
+      await audit(actor, 'web.report', String(r.slug ?? ''), { st: r.st, note: r.anote });
+      return reply(req, { ok: true, rep: r });
+    }
     if (a === 'cfg') {
       const c = (d.cfg ?? {}) as Record<string, unknown>;
       const cfg: Cfg = { note: str(c.note, 300), closed: !!c.closed, support: mailOf(c.support) };
@@ -230,6 +249,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ op: string }> 
     return reply(req, { error: 'غير موجود' }, 404);
   }
 
+  const lo = await legalOp(op, d, req);
+  if (lo) return reply(req, lo.body, lo.status ?? 200);
   const out = await webOp(op, d, req);
   if (out) return reply(req, out.body, out.status ?? 200);
   return reply(req, { error: 'غير موجود' }, 404);
